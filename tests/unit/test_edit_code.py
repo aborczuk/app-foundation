@@ -39,6 +39,9 @@ def _completed(returncode: int, *, stdout: str = "", stderr: str = "") -> subpro
 
 def test_validate_runs_pytest_guard_ruff_and_pyright(monkeypatch) -> None:
     calls: list[_RunCall] = []
+    evidence = edit_code._workflow_evidence()
+    monkeypatch.setattr(evidence, "has_valid_evidence", lambda *a, **kw: False)
+    monkeypatch.setattr(evidence, "record_validation_evidence", lambda *a, **kw: None)
 
     def fake_run(cmd, **kwargs):
         calls.append({"cmd": list(cmd), "input": kwargs.get("input")})
@@ -92,6 +95,9 @@ def test_validate_runs_pytest_guard_ruff_and_pyright(monkeypatch) -> None:
 
 def test_refresh_routes_through_hook_refresh_indexes(monkeypatch) -> None:
     calls: list[_RunCall] = []
+    evidence = edit_code._workflow_evidence()
+    monkeypatch.setattr(evidence, "has_valid_evidence", lambda *a, **kw: False)
+    monkeypatch.setattr(evidence, "record_validation_evidence", lambda *a, **kw: None)
 
     def fake_run(cmd, **kwargs):
         calls.append({"cmd": list(cmd), "input": kwargs.get("input")})
@@ -133,6 +139,10 @@ def test_refresh_routes_through_hook_refresh_indexes(monkeypatch) -> None:
 
 def test_sync_runs_validate_refresh_and_git_without_push_when_disabled(monkeypatch) -> None:
     calls: list[_RunCall] = []
+    evidence = edit_code._workflow_evidence()
+    monkeypatch.setattr(evidence, "has_valid_evidence", lambda *a, **kw: False)
+    monkeypatch.setattr(evidence, "record_validation_evidence", lambda *a, **kw: None)
+    monkeypatch.setattr(evidence, "clear_changed_paths", lambda *a, **kw: None)
 
     status_calls = {"count": 0}
 
@@ -157,8 +167,6 @@ def test_sync_runs_validate_refresh_and_git_without_push_when_disabled(monkeypat
             "--commit-message",
             "test commit",
             "--no-push",
-            "--skip-ruff",
-            "--skip-pyright",
         ]
     )
 
@@ -178,17 +186,38 @@ def test_sync_runs_validate_refresh_and_git_without_push_when_disabled(monkeypat
         "run",
         "--",
     ]
-    assert calls[2]["cmd"] == [
+    assert calls[2]["cmd"][:5] == [
+        "uv",
+        "run",
+        "--no-sync",
+        "python",
+        "scripts/ruff_guard.py",
+    ]
+    assert calls[3]["cmd"][:5] == [
+        "uv",
+        "run",
+        "--no-sync",
+        "python",
+        "scripts/pyright_guard.py",
+    ]
+    assert calls[4]["cmd"][:5] == [
+        "uv",
+        "run",
+        "--no-sync",
+        "python",
+        "scripts/validate_python_docstrings.py",
+    ]
+    assert calls[5]["cmd"] == [
         "uv",
         "run",
         "--no-sync",
         "python",
         "scripts/hook_refresh_indexes.py",
     ]
-    sync_payload = json.loads(str(calls[2]["input"]))
+    sync_payload = json.loads(str(calls[5]["input"]))
     assert sync_payload == {"tool_input": {"paths": ["scripts/read_code.py"]}}
-    assert calls[3]["cmd"] == ["git", "add", "scripts/read_code.py"]
-    assert calls[4]["cmd"] == [
+    assert calls[6]["cmd"] == ["git", "add", "scripts/read_code.py"]
+    assert calls[7]["cmd"] == [
         "git",
         "diff",
         "--cached",
@@ -196,8 +225,8 @@ def test_sync_runs_validate_refresh_and_git_without_push_when_disabled(monkeypat
         "--",
         "scripts/read_code.py",
     ]
-    assert calls[5]["cmd"] == ["git", "commit", "-m", "test commit"]
-    assert len(calls) == 6
+    assert calls[8]["cmd"] == ["git", "commit", "-m", "test commit"]
+    assert len(calls) == 9
     assert status_calls["count"] == 1
 
 
@@ -253,8 +282,6 @@ def test_sync_skips_when_paths_are_clean(monkeypatch, capsys) -> None:
             "--commit-message",
             "noop",
             "--no-push",
-            "--skip-ruff",
-            "--skip-pyright",
         ]
     )
     captured = capsys.readouterr()
@@ -299,8 +326,6 @@ def test_sync_retries_git_add_on_index_lock(monkeypatch) -> None:
             "--commit-message",
             "retry add",
             "--no-push",
-            "--skip-ruff",
-            "--skip-pyright",
         ]
     )
 
@@ -329,8 +354,6 @@ def test_sync_verdict_pass_runs_closeout_docs_and_amend(monkeypatch) -> None:
             "--commit-message",
             "closeout docs",
             "--no-push",
-            "--skip-ruff",
-            "--skip-pyright",
             "--verdict-pass",
             "--feature-id",
             "026-test-spec",
@@ -383,6 +406,9 @@ def test_sync_verdict_pass_runs_closeout_docs_and_amend(monkeypatch) -> None:
 
 def test_validate_changed_only_limits_lint_and_type_checks(monkeypatch, capsys) -> None:
     calls: list[_RunCall] = []
+    evidence = edit_code._workflow_evidence()
+    monkeypatch.setattr(evidence, "has_valid_evidence", lambda *a, **kw: False)
+    monkeypatch.setattr(evidence, "record_validation_evidence", lambda *a, **kw: None)
 
     def fake_run(cmd, **kwargs):
         calls.append({"cmd": list(cmd), "input": kwargs.get("input")})
@@ -505,8 +531,6 @@ def test_sync_warns_for_unrelated_dirty_paths(monkeypatch, capsys) -> None:
             "--commit-message",
             "warn unrelated",
             "--no-push",
-            "--skip-ruff",
-            "--skip-pyright",
         ]
     )
     captured = capsys.readouterr()

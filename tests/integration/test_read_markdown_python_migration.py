@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import os
 import re
 import subprocess
@@ -15,40 +14,6 @@ SCRIPT_PATH = Path(__file__).resolve().parents[2] / "scripts" / "read_markdown.p
 def _env_without_uv() -> dict[str, str]:
     env = os.environ.copy()
     env["PATH"] = "/usr/bin:/bin"
-    return env
-
-
-def _env_with_fake_uv(tmp_path: Path, indexer_payload: str) -> dict[str, str]:
-    fake_bin = tmp_path / "fake-bin"
-    fake_bin.mkdir(parents=True, exist_ok=True)
-    fake_uv = fake_bin / "uv"
-    fake_uv.write_text(
-        "#!/usr/bin/env bash\n"
-        "if [[ -n \"${FAKE_UV_CACHE_TRACE:-}\" ]]; then\n"
-        "  printf '%s\\n' \"${UV_CACHE_DIR:-}\" > \"$FAKE_UV_CACHE_TRACE\"\n"
-        "fi\n"
-        "if [[ \"$1\" == \"--version\" ]]; then\n"
-        "  echo \"uv 0.0.0\"\n"
-        "  exit 0\n"
-        "fi\n"
-        "if [[ \"$1\" == \"run\" && \"$2\" == \"--no-sync\" && \"$3\" == \"python\" && \"$4\" == \"-m\" && \"$5\" == \"src.mcp_codebase.indexer\" ]]; then\n"
-        "  if [[ -n \"${FAKE_INDEXER_PAYLOAD:-}\" ]]; then\n"
-        "    printf '%s\\n' \"$FAKE_INDEXER_PAYLOAD\"\n"
-        "    exit 0\n"
-        "  fi\n"
-        "fi\n"
-        "if [[ \"$1\" == \"run\" && \"$2\" == \"--no-sync\" && \"$3\" == \"python\" ]]; then\n"
-        "  exec python3 \"${@:4}\"\n"
-        "fi\n"
-        "echo \"fake uv: unsupported invocation: $*\" >&2\n"
-        "exit 1\n",
-        encoding="utf-8",
-    )
-    fake_uv.chmod(0o755)
-
-    env = os.environ.copy()
-    env["PATH"] = f"{fake_bin}:/usr/bin:/bin"
-    env["FAKE_INDEXER_PAYLOAD"] = indexer_payload
     return env
 
 
@@ -128,95 +93,6 @@ def test_read_markdown_resolves_nested_section_via_fallback(tmp_path: Path) -> N
     rendered = [line for line in result.stdout.strip().splitlines() if line]
     assert rendered[0] == "5\t### Nested Section"
     assert rendered[1] == "6\tnested-line-1"
-
-
-def test_read_markdown_resolves_prefix_section_via_vector_hit(tmp_path: Path) -> None:
-    markdown_file = tmp_path / "sample.md"
-    lines = [
-        "# Doc Title",
-        "",
-        "Intro",
-        "",
-        "## Phase 9: Add-to-Backlog - Python Orchestration Migration",
-        "line-1",
-        "line-2",
-        "line-3",
-    ]
-    markdown_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
-
-    payload = json.dumps(
-        [
-            {
-                "file_path": str(markdown_file),
-                "line_start": 5,
-                "heading": "Phase 9: Add-to-Backlog - Python Orchestration Migration",
-                "breadcrumb": ["Specs", "Phase 9: Add-to-Backlog - Python Orchestration Migration"],
-                "score": 0.97,
-            }
-        ]
-    )
-
-    result = _run_read_markdown(
-        tmp_path,
-        str(markdown_file),
-        "Phase 9",
-        env=_env_with_fake_uv(tmp_path, payload),
-    )
-
-    assert result.returncode == 0, result.stderr
-    rendered = [line for line in result.stdout.strip().splitlines() if line]
-    assert rendered[0] == "5\t## Phase 9: Add-to-Backlog - Python Orchestration Migration"
-
-
-def test_read_markdown_prefers_exact_vector_heading_over_prefix_match(tmp_path: Path) -> None:
-    markdown_file = tmp_path / "sample.md"
-    markdown_file.write_text(
-        "\n".join(
-            [
-                "# Doc Title",
-                "",
-                "## Phase 9",
-                "exact-line",
-                "## Phase 9: Add-to-Backlog - Python Orchestration Migration",
-                "prefix-line",
-            ]
-        )
-        + "\n",
-        encoding="utf-8",
-    )
-
-    payload = json.dumps(
-        [
-            {
-                "file_path": str(markdown_file),
-                "line_start": 5,
-                "heading": "Phase 9: Add-to-Backlog - Python Orchestration Migration",
-                "breadcrumb": [
-                    "Specs",
-                    "Phase 9: Add-to-Backlog - Python Orchestration Migration",
-                ],
-                "score": 0.97,
-            },
-            {
-                "file_path": str(markdown_file),
-                "line_start": 3,
-                "heading": "Phase 9",
-                "breadcrumb": ["Specs", "Phase 9"],
-                "score": 0.95,
-            },
-        ]
-    )
-
-    result = _run_read_markdown(
-        tmp_path,
-        str(markdown_file),
-        "Phase 9",
-        env=_env_with_fake_uv(tmp_path, payload),
-    )
-
-    assert result.returncode == 0, result.stderr
-    rendered = [line for line in result.stdout.strip().splitlines() if line]
-    assert rendered[0] == "3\t## Phase 9"
 
 
 def test_read_markdown_lists_headings_for_discovery(tmp_path: Path) -> None:
@@ -318,30 +194,9 @@ def test_read_markdown_direct_invocation_exposes_headings_function(
     assert result.stdout.splitlines() == ["1\t# Title", "3\t## Existing"]
 
 
-def test_read_markdown_direct_invocation_does_not_use_uv_by_default(
-    tmp_path: Path,
-) -> None:
-    markdown_file = tmp_path / "sample.md"
-    markdown_file.write_text("# Title\n\n## Existing\nBody\n", encoding="utf-8")
-    trace_file = tmp_path / "uv-cache-path.txt"
-    env = _env_with_fake_uv(tmp_path, json.dumps({"is_stale": False}))
-    env["FAKE_UV_CACHE_TRACE"] = str(trace_file)
-    env.pop("UV_CACHE_DIR", None)
-
-    result = _run_read_markdown(
-        tmp_path,
-        "--headings",
-        str(markdown_file),
-        env=env,
-    )
-
-    assert result.returncode == 0, result.stderr
-    assert not trace_file.exists()
-
-
 def test_command_docs_share_the_contract_guidance_shape(tmp_path: Path) -> None:
     repo_root = Path(__file__).resolve().parents[2]
-    env = _env_with_fake_uv(tmp_path, json.dumps({"is_stale": False}))
+    env = _env_without_uv()
     expected_headings = [
         "## User Input",
         "## Contract",

@@ -16,10 +16,7 @@ logs/
 # Speckit runtime artifacts
 .speckit/runtime/
 
-# Read-code MCP runtime pid markers
-.codegraphcontext/read-code-mcp-runtime/project_backend_server.ppid-*.pid
-.codegraphcontext/read-code-search-history.jsonl
-.codegraphcontext/last-vector-edit-signature.txt
+# Semble-managed semantic cache
 .codegraphcontext/semble-cache/
 
 # Universal local/editor artifacts

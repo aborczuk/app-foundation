@@ -33,13 +33,11 @@ def _load_hook_module(monkeypatch) -> Any:
 
 
 def test_hook_refresh_indexes_loads_without_pydantic(monkeypatch) -> None:
-    """The hook should still import when the host interpreter lacks repo-only deps."""
+    """The CGC-only hook should import when the host interpreter lacks repo-only deps."""
     module = _load_hook_module(monkeypatch)
 
-    assert module.DEFAULT_EMBEDDING_MODEL_NAME == "BAAI/bge-small-en-v1.5"
-    assert module.DEFAULT_EMBEDDING_CACHE_DIR == Path(
-        ".codegraphcontext/global/db/vector-index/fastembed-cache"
-    )
+    assert callable(module.run_refresh_request)
+    assert not hasattr(module, "_refresh_vector")
 
 
 def test_collect_changed_paths_parses_apply_patch_payload(monkeypatch) -> None:

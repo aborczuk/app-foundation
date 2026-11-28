@@ -48,64 +48,64 @@
 
 ### Tests for User Story 2
 
-- [ ] T004 [P] [US2] Add failing unit tests verifying `scripts/read_code.py` `context` uses Semble without legacy vector/reranker imports, `scripts/hook_refresh_indexes.py` drops legacy vector refresh, and `window` remains intact in `tests/unit/test_read_code_semble_migration.py` (depends on T003)
-- [ ] T005 [P] [US2] Add failing unit tests verifying `src/mcp_codebase/server.py`, `src/mcp_codebase/health.py`, and `src/mcp_codebase/doctor.py` keep `get_type` and `get_diagnostics` with zero `src.mcp_codebase.index` imports in `tests/unit/test_mcp_codebase_no_vector.py` (depends on T003)
+- [X] T004 [P] [US2] Add failing unit tests verifying `scripts/read_code.py` `context` uses Semble without legacy vector/reranker imports, `scripts/hook_refresh_indexes.py` drops legacy vector refresh, and `window` remains intact in `tests/unit/test_read_code_semble_migration.py` (depends on T003)
+- [X] T005 [P] [US2] Add failing unit tests verifying `src/mcp_codebase/server.py`, `src/mcp_codebase/health.py`, and `src/mcp_codebase/doctor.py` keep `get_type` and `get_diagnostics` with zero `src.mcp_codebase.index` imports in `tests/unit/test_mcp_codebase_no_vector.py` (depends on T003)
 
 ### Implementation for User Story 2
 
-- [ ] T006 [US2] Migrate `scripts/read_code.py` (`context` mode) to Semble CLI fallback and remove legacy reranker daemon/worker and Chroma query code from `scripts/read_code.py` (depends on T004)
-- [ ] T007 [US2] Strip legacy vector preflight and refresh code from `scripts/read_code_health.py` and `scripts/hook_refresh_indexes.py` while keeping CodeGraph freshness intact until Stage 2 (depends on T004, T006)
-- [ ] T008 [US2] Remove legacy vector index imports and tools from `src/mcp_codebase/server.py`, `src/mcp_codebase/health.py`, and `src/mcp_codebase/doctor.py` while keeping `get_type` and `get_diagnostics` working (depends on T005)
-- [ ] T009 [US2] Delete obsolete legacy semantic modules (`src/mcp_codebase/index/`, `src/mcp_codebase/indexer.py`, `src/mcp_codebase/project_backend_server.py`, `src/mcp_codebase/persistence_probe_server.py`), remove unused Chroma/FastEmbed/FlagEmbedding deps from `pyproject.toml`, and remove obsolete `read_code_persistence_probe` from `~/.codex/config.toml` (depends on T007, T008)
-- [ ] T010 [US2] Retire or update the 16 superseded legacy semantic vector and reranker test files under `tests/unit/` and `tests/integration/` (depends on T009)
+- [X] T006 [US2] Migrate `scripts/read_code.py` (`context` mode) to Semble CLI fallback and remove legacy reranker daemon/worker and Chroma query code from `scripts/read_code.py` (depends on T004)
+- [X] T007 [US2] Strip legacy vector preflight and refresh code from `scripts/read_code_health.py` and `scripts/hook_refresh_indexes.py` while keeping CodeGraph freshness intact until Stage 2 (depends on T004, T006)
+- [X] T008 [US2] Remove legacy vector index imports and tools from `src/mcp_codebase/server.py`, `src/mcp_codebase/health.py`, and `src/mcp_codebase/doctor.py` while keeping `get_type` and `get_diagnostics` working (depends on T005)
+- [X] T009 [US2] Delete obsolete legacy semantic modules (`src/mcp_codebase/index/`, `src/mcp_codebase/indexer.py`, `src/mcp_codebase/project_backend_server.py`, `src/mcp_codebase/persistence_probe_server.py`), remove unused Chroma/FastEmbed/FlagEmbedding deps from `pyproject.toml`, and remove obsolete `read_code_persistence_probe` from `~/.codex/config.toml` (depends on T007, T008)
+- [X] T010 [US2] Retire or update the 16 superseded legacy semantic vector and reranker test files under `tests/unit/` and `tests/integration/` (depends on T009)
 
 **Checkpoint**: Legacy semantic vector/embedding/reranker stack and its obsolete tests are deleted with zero remaining callers.
 
 ---
 
-## Phase 3: User Story 3 - Adopt Graphify and Externalize Structural Graph Lifecycle (Priority: P1)
+## Phase 3: Corrective Rollback - Retain CodeGraph Structural Discovery (Priority: P1)
 
-**Goal**: Evaluate and adopt **Graphify** (`graphifyy[mcp]`, `graphify-mcp`, `graphify update .`) as the structural graph backend, prove parity on callers, callees, dependencies, hierarchy, impact, and blast radius, migrate structural callers, and delete all repository-owned CodeGraph indexing, locking, recovery, and transitional freshness machinery.
+**Goal**: Retain Feature 060 CodeGraph structural discovery and freshness lifecycle while keeping the Semble stabilization and legacy semantic-vector deletion delivered by Feature 061.
 
-**Independent Test**: Run representative structural queries (callers, callees, dependencies, hierarchy, impact, blast radius) on Graphify against this repository, verify edits become discoverable through Graphify's native lifecycle with zero repo-owned graph refresh/stale-state commands, and verify all obsolete CodeGraph lifecycle scripts are removed.
+**Independent Test**: Run representative `read_code.py find` and `analyze` queries through CodeGraph, verify stale content refreshes through the Feature 060 lifecycle, and confirm no Graphify dependency, registration, artifact, adapter, or test remains.
 
 ### Acceptance Criteria
 
-- Graphify (`graphifyy[mcp]` / `graphify-mcp`) demonstrates callers, callees, dependencies, hierarchy, impact, and blast-radius queries against this repository before CodeGraph is removed (`FR-008`, `SC-006`).
-- `.codex/config.toml` registers `[mcp_servers.graphify]` (`graphify-mcp --graph .../graphify-out/graph.json`, read-only `auto` approval), `.gitignore` ignores `graphify-out/`, and Graphify's native update/reload boundary is verified (`FR-009`).
-- Normal post-migration edits and structural reads invoke zero `cgc_safe_index.py`, `hook_refresh_indexes.py`, or repo-owned graph refresh/recovery/stale-state logic (`FR-009`, `FR-010`, `FR-011`, `SC-007`, `SC-008`).
-- Obsolete CodeGraph lifecycle wrappers, transitional freshness state, `codegraphcontext` dep, and superseded CodeGraph tests are deleted (`FR-010`, `FR-012`, `SC-008`).
+- `.codex/config.toml` registers `[mcp_servers.codegraph]` and contains no Graphify registration.
+- `scripts/read_code.py` retains Semble for semantic `context` queries and delegates structural `find` / `analyze` queries to CodeGraph.
+- Feature 060 CodeGraph ownership, safe indexing, refresh, recovery, and freshness evidence remain active.
+- Legacy semantic vector indexing, embedding, reranking, persistence, and health machinery remains deleted.
 
 ### Tests & Implementation for User Story 3
 
-- [ ] T011 [P] [US3] Add failing unit tests for `[mcp_servers.graphify]` config in `.codex/config.toml`, `graphify-out/` gitignore entry, and Graphify structural adapter contract in `tests/unit/test_graphify_mcp_integration.py` (depends on T003)
-- [ ] T012 [US3] Add `graphifyy[mcp]` dependency in `pyproject.toml`, ignore `graphify-out/` in `.gitignore`, register `[mcp_servers.graphify]` in `.codex/config.toml`, and add live structural parity verification comparing Graphify on callers, callees, dependencies, hierarchy, impact, and blast radius + verifying Graphify's update/reload lifecycle in `tests/integration/test_live_graphify_parity.py` (depends on T011)
-- [ ] T013 [US3] Migrate remaining structural discovery callers (`scripts/read_code.py` `find`/`analyze`, `scripts/speckit_plan_step.py`) from CodeGraph (`cgc`) to Graphify without invoking repo-owned graph refresh commands (depends on T012)
-- [ ] T014 [P] [US3] Add failing unit tests asserting zero repo-owned semantic or CodeGraph lifecycle wrappers/refresh hooks remain active and `scripts/workflow_evidence.py` / `scripts/edit_code.py` retain validation/commit evidence without transitional CodeGraph freshness state in `tests/unit/test_no_repo_owned_discovery_lifecycle.py` (depends on T013)
-- [ ] T015 [US3] Remove `[mcp_servers.codegraph]` from `.codex/config.toml`, remove `codegraphcontext` from `pyproject.toml`, and delete obsolete CodeGraph lifecycle wrappers (`scripts/cgc_safe_index.py`, `scripts/cgc_owner.py`, `scripts/hook_refresh_indexes.py`, CodeGraph warming in `scripts/bootstrap_session.py`, CodeGraph refresh in `scripts/git_post_commit_refresh.py`) (depends on T010, T013, T014)
-- [ ] T016 [US3] Strip transitional discovery freshness state from `scripts/workflow_evidence.py`, `scripts/edit_code.py`, and `scripts/hook_posttool_edit_validation.py` while preserving changed-path tracking and validation/commit evidence (depends on T015)
-- [ ] T017 [US3] Retire or update superseded CodeGraph unit and integration tests across `tests/unit/` and `tests/integration/` (depends on T015, T016)
+- [X] T011 [SUPERSEDED] Historical Graphify configuration and adapter tests; undone by corrective T020.
+- [X] T012 [SUPERSEDED] Historical Graphify dependency, registration, artifact, and parity work; undone by corrective T020.
+- [X] T013 [SUPERSEDED] Historical migration of structural callers from CodeGraph to Graphify; undone by corrective T020.
+- [X] T014 [SUPERSEDED] Historical tests requiring removal of repository-owned CodeGraph lifecycle; undone by corrective T020.
+- [X] T015 [SUPERSEDED] Historical deletion of CodeGraph registration, dependency, and lifecycle wrappers; undone by corrective T020.
+- [X] T016 [SUPERSEDED] Historical deletion of Feature 060 CodeGraph freshness state; undone by corrective T020.
+- [X] T017 [SUPERSEDED] Historical retirement of CodeGraph regression tests; undone by corrective T020.
 
-**Checkpoint**: Graphify owns structural graph discovery and all repo-owned CodeGraph lifecycle machinery and obsolete tests are deleted.
+**Checkpoint**: CodeGraph remains the structural graph owner, Semble remains the semantic owner, and the legacy vector stack remains deleted.
 
 ---
 
 ## Phase 4: User Story 4 - Thin Ownership Docs, Benchmark Evidence, and Final Verification (Priority: P2)
 
-**Goal**: Document the final 4-layer thin ownership contract (Semble + Graphify + LSP + direct bounded disk reads), record before/after benchmark evidence and quantified deletion inventory, and verify all tests and static checks pass.
+**Goal**: Document the final 4-layer ownership contract (Semble + CodeGraph + LSP + direct bounded disk reads), record the corrected deletion inventory, and verify all tests and static checks pass.
 
 **Independent Test**: Audit active docs for the 4-layer ownership contract and zero warmed-reranker ownership on feature `061`, verify `quickstart.md` contains benchmark comparison + deleted files/LOC/dependencies inventory, and run the full regression suite.
 
 ### Acceptance Criteria
 
-- Active docs (`AGENTS.md`, `docs/governance/*`) state the 4-layer ownership contract (Semble + Graphify + LSP + direct bounded disk reads) and stop assigning warmed-reranker ownership to feature `061` (`FR-007`, `FR-013`).
+- Active docs (`AGENTS.md`, `docs/governance/*`) state the 4-layer ownership contract (Semble + CodeGraph + LSP + direct bounded disk reads) and stop assigning warmed-reranker ownership to feature `061` (`FR-007`, `FR-013`).
 - Before/after benchmark evidence reports discovery latency, token use, and task success without material regression (`FR-014`, `SC-009`).
 - Final deletion inventory quantifies removed discovery files, LOC, and dependencies (`FR-015`, `SC-010`).
 
 ### Documentation, Benchmark & Final Verification for User Story 4
 
-- [ ] T018 [P] [US4] Update `AGENTS.md`, `docs/governance/semble-codebase-research.md`, `docs/governance/shell-hook-guards.md`, `docs/governance/pipeline-driver-readme.md`, `docs/governance/speckit-end-to-end.md`, and `docs/governance/read-code-stdio-worker.md` to establish the 4-layer ownership contract (Semble + Graphify + LSP + direct disk reads) and remove warmed-reranker ownership from feature `061` (depends on T017)
-- [ ] T019 [P] [US4] Record before/after discovery latency, token-use, and task-success benchmark evidence plus the quantified deletion inventory (files, LOC, dependencies removed) in `specs/061-persistent-repo-research-backends/quickstart.md` (depends on T017)
-- [ ] T020 [US4] Run full unit and live-backend regression suite (`scripts/pytest_guard.py`, `scripts/ruff_guard.py`, `scripts/pyright_guard.py`, `scripts/validate_python_docstrings.py`) covering Semble MCP readiness, Graphify structural queries, `codebase-lsp`, retrieval guardrails, and zero repo-owned semantic/graph lifecycle imports across `scripts/`, `src/`, and `tests/` (depends on T018, T019)
+- [X] T018 [SUPERSEDED] Historical Graphify ownership documentation; corrected by T020 to Semble + CodeGraph + LSP + direct disk reads.
+- [X] T019 [SUPERSEDED] Historical Graphify benchmark and deletion inventory; corrected by T020.
+- [X] T020 [US4] Correct the Graphify migration by removing Graphify code/config/artifacts/tests, restoring Feature 060 CodeGraph lifecycle and regression coverage, retaining Semble plus legacy-vector deletion, updating active documentation, and running the targeted unit and integration regression suite; the repository owner explicitly waived waiting for a full CGC rebuild during closeout.
 
 **Checkpoint**: Feature `061` is verified end-to-end and ready for closeout.

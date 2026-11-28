@@ -241,21 +241,19 @@ Primary edit hook files:
 
 - [`.codex/hooks.json`](/Users/andreborczuk/app-foundation/.codex/hooks.json)
 - [`scripts/hook_posttool_edit_validation.py`](/Users/andreborczuk/app-foundation/scripts/hook_posttool_edit_validation.py)
-- [`scripts/hook_refresh_indexes.py`](/Users/andreborczuk/app-foundation/scripts/hook_refresh_indexes.py)
 
 For `Edit|Write` events, the repo-local Codex hook configuration routes through one repo-local script:
 
 - collect repo-local changed paths from the hook payload via `scripts/hook_edit_paths.py`
 - persist the changed-path set in `.codegraphcontext/workflow-state/changed_paths.json` via `scripts/workflow_evidence.py`
-- mark affected CodeGraph and vector discovery scopes `stale` in `.codegraphcontext/workflow-state/freshness.json`
-- run **zero** technical validators (`ruff`, `pyright`, docstring checks) and **zero** synchronous index refreshes on intermediate edits so temporarily inconsistent multi-file work is never blocked
+- run **zero** technical validators (`ruff`, `pyright`, docstring checks) and **zero** discovery refreshes on intermediate edits so temporarily inconsistent multi-file work is never blocked
 
-Validation and refresh ownership is consolidated into explicit single-owner seams:
+Validation and discovery ownership follows the 4-layer thin ownership contract (Features `060` & `061`):
 
 - **Optional intermediate validation**: `scripts/edit_code.py validate` runs guarded `pytest`, `ruff`, `pyright`, and docstring checks and persists content/config/lockfile/selector-bound evidence under `.codegraphcontext/workflow-state/evidence.json`.
-- **Mandatory closeout validation & final freshness**: `scripts/edit_code.py sync` enforces all mandatory checks with no skip bypasses, reuses valid evidence so unchanged validated states run each validator at most once, verifies/refreshes remaining stale discovery scopes, and records commit evidence before `git commit`.
-- **On-demand discovery freshness**: Authoritative `scripts/read_code.py` reads (`context`, `find`, `analyze`) refresh stale affected scopes via `scripts/read_code_health.py`, trigger zero duplicate refreshes on clean state, and fail closed with captured stderr on refresh failure. Direct disk reads (`read_code.py window`, `read_markdown.py`) bypass index refresh.
-- **Bootstrap & sandbox isolation**: `scripts/bootstrap_session.py` skips multi-scope `cgc_safe_index.py` runs when CodeGraph is already healthy and clean, aggregates failures across all scopes with subprocess stderr, and all CodeGraph/discovery subprocesses isolate `HOME`/`XDG_*`/caches inside `.codegraphcontext/` via `scripts/workflow_evidence.py:repo_local_tool_env()`.
+- **Mandatory closeout validation & commit evidence**: `scripts/edit_code.py sync` enforces all mandatory checks with no skip bypasses, reuses valid evidence so unchanged validated states run each validator at most once, and records commit evidence before `git commit`.
+- **Discovery ownership**: Semble MCP owns semantic search and caching; CodeGraphContext owns structural graph queries with Feature 060 refresh/freshness hooks; `codebase-lsp` owns Python types/diagnostics; bounded readers access disk directly. No legacy vector/reranker lifecycle remains.
+- **Bootstrap & sandbox isolation**: `scripts/bootstrap_session.py` pins repo-local `UV_CACHE_DIR` and preserves guarded CodeGraph warmup, while `scripts/workflow_evidence.py:repo_local_tool_env()` isolates `HOME`/`XDG_*`/UV/Semble caches inside `.codegraphcontext/`.
 
 Current local registration shape:
 
@@ -266,7 +264,7 @@ Current local registration shape:
 Current Git hook shape (fallback safeguards for direct Git commits):
 
 - `.githooks/pre-commit` runs `scripts/git_pre_commit_lint.py`, which skips duplicate lint only when exact verified `ruff` evidence matches the staged files and config, and otherwise runs `scripts/ruff_guard.py`
-- `.githooks/post-commit` runs `scripts/git_post_commit_refresh.py`, which skips duplicate refresh only when exact verified `refresh` evidence matches `HEAD` changes and config, and otherwise runs `scripts/hook_refresh_indexes.py`
+- `.githooks/post-commit` (`scripts/git_post_commit_refresh.py`) retains the Feature 060 CodeGraph refresh safeguard; Semble owns its semantic cache independently.
 
 ## Practical Reading Order
 

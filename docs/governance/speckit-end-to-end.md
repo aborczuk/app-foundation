@@ -101,7 +101,7 @@ Access pattern:
 - Use script interfaces (`pipeline_ledger.py`, `task_ledger.py`) for assertions/appends/validation.
 - Both numeric feature IDs (`NNN`) and full feature slugs (`NNN-slug`) are accepted by `pipeline_ledger.py` and `pipeline_driver.py` and normalized to canonical `NNN` without mutating historical append-only entries.
 - `/speckit.estimate` emits `tasking_completed` (`task_count`, `story_count`) canonically; historical/compatibility `estimation_completed` records remain valid and may transition to `tasking_completed` or `analysis_completed`.
-- Persistent warmed-reranker lifecycle ownership is specified separately in feature `061-persistent-repo-research-backends`.
+- Codebase discovery follows the 4-layer ownership contract established by feature `061-persistent-repo-research-backends`: Semble MCP (semantic search) + CodeGraphContext (structural graph with Feature 060 lifecycle) + `codebase-lsp` (Python types/diagnostics) + direct bounded disk reads. No repo-owned warmed reranker is maintained.
 
 ## Where To Change Things
 

@@ -38,16 +38,15 @@ def test_codex_config_registers_semble_mcp_server() -> None:
 
 
 def test_codex_config_registers_codegraph_and_codebase_lsp_servers() -> None:
-    """The repo-local config should register the code intelligence MCP servers."""
+    """The repo-local config should retain CodeGraph and codebase-lsp."""
     config = tomllib.loads(Path(".codex/config.toml").read_text(encoding="utf-8"))
+    assert "graphify" not in config["mcp_servers"]
     codegraph = config["mcp_servers"]["codegraph"]
     codebase_lsp = config["mcp_servers"]["codebase-lsp"]
 
-    assert codegraph == {
-        "command": "uv",
-        "args": ["run", "cgc", "mcp", "start"],
-        "cwd": "/Users/andreborczuk/app-foundation",
-    }
+    assert codegraph["command"] == "uv"
+    assert codegraph["args"] == ["run", "cgc", "mcp", "start"]
+    assert codegraph["cwd"] == "/Users/andreborczuk/app-foundation"
     assert codebase_lsp["command"] == "uv"
     assert codebase_lsp["args"] == ["run", "python", "-m", "mcp_codebase"]
     assert codebase_lsp["cwd"] == "/Users/andreborczuk/app-foundation"
