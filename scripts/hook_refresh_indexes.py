@@ -43,7 +43,10 @@ def _collect_changed_paths(payload: dict) -> list[Path]:
 
 def _refresh_env(*, root: Path | None = None) -> dict[str, str]:
     """Return the Feature 060 repository-isolated subprocess environment."""
-    from scripts.workflow_evidence import repo_local_tool_env
+    try:
+        from scripts.workflow_evidence import repo_local_tool_env
+    except ModuleNotFoundError:
+        from workflow_evidence import repo_local_tool_env
 
     return repo_local_tool_env((root or REPO_ROOT).resolve())
 
