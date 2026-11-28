@@ -35,16 +35,18 @@ approval_mode = "auto"
 url = "https://connect.composio.dev/mcp"
 
 [mcp_servers.semble]
-command = "uv"
-args = ["run", "semble", "--content", "all"]
+command = "/Users/andreborczuk/app-foundation/.venv/bin/semble"
+args = ["--content", "all"]
 cwd = "/Users/andreborczuk/app-foundation"
+startup_timeout_sec = 30
+default_tools_approval_mode = "approve"
 env = { SEMBLE_CACHE_LOCATION = "/Users/andreborczuk/app-foundation/.codegraphcontext/semble-cache" }
 
 [mcp_servers.semble.tools.search]
-approval_mode = "auto"
+approval_mode = "approve"
 
 [mcp_servers.semble.tools.find_related]
-approval_mode = "auto"
+approval_mode = "approve"
 
 [mcp_servers.codegraph]
 command = "uv"

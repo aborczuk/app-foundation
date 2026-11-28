@@ -2418,3 +2418,18 @@
 {"actor": "antigravity", "attempt": 1, "details": "registered from specs/061-persistent-repo-research-backends/tasks.md", "event": "task_registered", "feature_id": "061", "task_id": "T018", "timestamp_utc": "2026-11-28T15:37:36.320059Z"}
 {"actor": "antigravity", "attempt": 1, "details": "registered from specs/061-persistent-repo-research-backends/tasks.md", "event": "task_registered", "feature_id": "061", "task_id": "T019", "timestamp_utc": "2026-11-28T15:37:36.333731Z"}
 {"actor": "antigravity", "attempt": 1, "details": "registered from specs/061-persistent-repo-research-backends/tasks.md", "event": "task_registered", "feature_id": "061", "task_id": "T020", "timestamp_utc": "2026-11-28T15:37:36.347335Z"}
+{"actor": "antigravity", "attempt": 1, "event": "task_started", "feature_id": "061", "task_id": "T001", "timestamp_utc": "2026-11-28T15:40:27.422647Z"}
+{"actor": "antigravity", "attempt": 1, "details": "closeout path recorded task test evidence", "event": "tests_passed", "feature_id": "061", "task_id": "T001", "timestamp_utc": "2026-11-28T15:42:40.128825Z"}
+{"actor": "antigravity", "attempt": 1, "event": "offline_qa_started", "feature_id": "061", "task_id": "T001", "timestamp_utc": "2026-11-28T15:42:40.180620Z"}
+{"actor": "antigravity", "attempt": 1, "details": "closeout path recorded offline QA pass", "event": "offline_qa_passed", "feature_id": "061", "qa_run_id": "offline-qa-t001-20261128T154143Z", "task_id": "T001", "timestamp_utc": "2026-11-28T15:42:40.230843Z"}
+{"actor": "antigravity", "attempt": 1, "details": "canonical closeout path completed", "event": "task_closed", "feature_id": "061", "task_id": "T001", "timestamp_utc": "2026-11-28T15:42:40.280821Z"}
+{"actor": "antigravity", "attempt": 1, "event": "task_started", "feature_id": "061", "task_id": "T002", "timestamp_utc": "2026-11-28T15:42:40.438040Z"}
+{"actor": "antigravity", "attempt": 1, "details": "closeout path recorded task test evidence", "event": "tests_passed", "feature_id": "061", "task_id": "T002", "timestamp_utc": "2026-11-28T15:43:47.696543Z"}
+{"actor": "antigravity", "attempt": 1, "event": "offline_qa_started", "feature_id": "061", "task_id": "T002", "timestamp_utc": "2026-11-28T15:43:47.744561Z"}
+{"actor": "antigravity", "attempt": 1, "details": "closeout path recorded offline QA pass", "event": "offline_qa_passed", "feature_id": "061", "qa_run_id": "offline-qa-t002-20261128T154321Z", "task_id": "T002", "timestamp_utc": "2026-11-28T15:43:47.792296Z"}
+{"actor": "antigravity", "attempt": 1, "details": "canonical closeout path completed", "event": "task_closed", "feature_id": "061", "task_id": "T002", "timestamp_utc": "2026-11-28T15:43:47.839853Z"}
+{"actor": "antigravity", "attempt": 1, "event": "task_started", "feature_id": "061", "task_id": "T003", "timestamp_utc": "2026-11-28T15:43:48.014861Z"}
+{"actor": "antigravity", "attempt": 1, "details": "closeout path recorded task test evidence", "event": "tests_passed", "feature_id": "061", "task_id": "T003", "timestamp_utc": "2026-11-28T15:44:55.514506Z"}
+{"actor": "antigravity", "attempt": 1, "event": "offline_qa_started", "feature_id": "061", "task_id": "T003", "timestamp_utc": "2026-11-28T15:44:55.562055Z"}
+{"actor": "antigravity", "attempt": 1, "details": "closeout path recorded offline QA pass", "event": "offline_qa_passed", "feature_id": "061", "qa_run_id": "offline-qa-t003-20261128T154427Z", "task_id": "T003", "timestamp_utc": "2026-11-28T15:44:55.608040Z"}
+{"actor": "antigravity", "attempt": 1, "details": "canonical closeout path completed", "event": "task_closed", "feature_id": "061", "task_id": "T003", "timestamp_utc": "2026-11-28T15:44:55.652968Z"}

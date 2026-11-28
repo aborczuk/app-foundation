@@ -23,12 +23,12 @@
 
 ### Tests for User Story 1
 
-- [ ] T001 [P] [US1] Add failing unit tests for `.codex/config.toml` Semble MCP settings (`--no-sync`, repo-local cache env, `auto` approval on `search` and `find_related`) and every categorized readiness failure (`config`, `executable`, `cwd`, `process_start`, `tool_registration`) in `tests/unit/test_semble_mcp_readiness.py`
+- [X] T001 [P] [US1] Add failing unit tests for `.codex/config.toml` Semble MCP settings (`--no-sync`, repo-local cache env, `auto` approval on `search` and `find_related`) and every categorized readiness failure (`config`, `executable`, `cwd`, `process_start`, `tool_registration`) in `tests/unit/test_semble_mcp_readiness.py`
 
 ### Implementation & Live Verification for User Story 1
 
-- [ ] T002 [US1] Update `.codex/config.toml` Semble MCP args/env/approval policy and implement stdlib-only `scripts/semble_mcp_readiness.py` with categorized MCP stdio JSON-RPC readiness and multi-query session checks (depends on T001)
-- [ ] T003 [US1] Add live-backend Semble MCP integration test verifying fresh-session tool registration and 5 sequential searches reusing one MCP stdio process in `tests/integration/test_live_semble_mcp_readiness.py` (depends on T002)
+- [X] T002 [US1] Update `.codex/config.toml` Semble MCP args/env/approval policy and implement stdlib-only `scripts/semble_mcp_readiness.py` with categorized MCP stdio JSON-RPC readiness and multi-query session checks (depends on T001)
+- [X] T003 [US1] Add live-backend Semble MCP integration test verifying fresh-session tool registration and 5 sequential searches reusing one MCP stdio process in `tests/integration/test_live_semble_mcp_readiness.py` (depends on T002)
 
 **Checkpoint**: Semble MCP is verified reliable, non-prompting, and reusable across 5 searches in one session — unlocking legacy semantic vector removal.
 
@@ -56,7 +56,7 @@
 - [ ] T006 [US2] Migrate `scripts/read_code.py` (`context` mode) to Semble CLI fallback and remove legacy reranker daemon/worker and Chroma query code from `scripts/read_code.py` (depends on T004)
 - [ ] T007 [US2] Strip legacy vector preflight and refresh code from `scripts/read_code_health.py` and `scripts/hook_refresh_indexes.py` while keeping CodeGraph freshness intact until Stage 2 (depends on T004, T006)
 - [ ] T008 [US2] Remove legacy vector index imports and tools from `src/mcp_codebase/server.py`, `src/mcp_codebase/health.py`, and `src/mcp_codebase/doctor.py` while keeping `get_type` and `get_diagnostics` working (depends on T005)
-- [ ] T009 [US2] Delete obsolete legacy semantic modules (`src/mcp_codebase/index/`, `src/mcp_codebase/indexer.py`, `src/mcp_codebase/project_backend_server.py`, `src/mcp_codebase/persistence_probe_server.py`) and remove unused Chroma/FastEmbed/FlagEmbedding deps from `pyproject.toml` (depends on T007, T008)
+- [ ] T009 [US2] Delete obsolete legacy semantic modules (`src/mcp_codebase/index/`, `src/mcp_codebase/indexer.py`, `src/mcp_codebase/project_backend_server.py`, `src/mcp_codebase/persistence_probe_server.py`), remove unused Chroma/FastEmbed/FlagEmbedding deps from `pyproject.toml`, and remove obsolete `read_code_persistence_probe` from `~/.codex/config.toml` (depends on T007, T008)
 - [ ] T010 [US2] Retire or update the 16 superseded legacy semantic vector and reranker test files under `tests/unit/` and `tests/integration/` (depends on T009)
 
 **Checkpoint**: Legacy semantic vector/embedding/reranker stack and its obsolete tests are deleted with zero remaining callers.
