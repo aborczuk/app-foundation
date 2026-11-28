@@ -130,12 +130,12 @@ flowchart TD
 
 **Adopted dependencies**:
 - Semble MCP provides semantic repository discovery and owns its supported cache/index behavior.
-- The selected structural backend MUST own its supported graph index build, watch/update lifecycle, freshness, persistence, and recovery behavior while exposing sufficient callers/callees/dependencies/hierarchy/impact/blast-radius capability.
+- **Graphify** (`graphifyy[mcp]`, `graphify-mcp`, `graphify update .`) is the target structural graph backend replacing CodeGraph (`cgc`). It MUST be evaluated against representative callers/callees/dependencies/hierarchy/impact/blast-radius queries and its native update/freshness lifecycle (including `graphify-out/graph.json` refresh/reload behavior) before CodeGraph lifecycle wrappers are deleted.
 - LSP provides exact symbol, definition, reference, and diagnostic intelligence.
 
 **Target ownership contract**:
 - **Semble**: semantic candidate discovery and semantic index/cache lifecycle.
-- **Structural graph backend**: callers, callees, dependencies, hierarchy, impact/blast radius, plus graph indexing/watch/freshness/persistence/recovery lifecycle.
+- **Graphify (`graphify-mcp`)**: callers, callees, dependencies, hierarchy, impact/blast radius, plus graph build/update lifecycle (`graphify-out/`).
 - **LSP**: exact language intelligence.
 - **Direct disk readers**: bounded windows after a path/anchor is known.
 - **Repository code**: query policy, capability selection, bounded-result handling, and thin adapters only.
@@ -165,8 +165,8 @@ After consumers are migrated, remove obsolete repository-owned components for:
 - **FR-005**: Read-only Semble searches MUST run without repetitive approval prompts when the intended policy is configured.
 - **FR-006**: After Semble stability is verified, legacy semantic vector callers MUST be migrated or explicitly justified, and unused vector/index/embed/rerank lifecycle code MUST be removed.
 - **FR-007**: Existing retrieval guardrails and LSP symbol analysis MUST continue to pass regression checks; feature 059 and related docs MUST stop assigning warmed-reranker ownership to feature 061.
-- **FR-008**: Before replacing the current structural backend, the selected backend MUST demonstrate representative callers, callees, dependencies, hierarchy, impact, and blast-radius queries against this repository.
-- **FR-009**: The selected structural backend MUST own its supported indexing, watch/update lifecycle, freshness, persistence, and recovery behavior; normal repository workflows MUST NOT invoke backend-specific graph refresh orchestration after migration.
+- **FR-008**: Before replacing CodeGraph (`cgc`), **Graphify** (`graphifyy[mcp]` / `graphify-mcp`) MUST demonstrate representative callers, callees, dependencies, hierarchy, impact, and blast-radius queries against this repository.
+- **FR-009**: Graphify MUST own its graph build/update lifecycle (`graphify-out/graph.json`, `graphify update .`, or Graphify's native hooks/watcher) and any session reload boundary MUST be verified and documented; normal repository workflows MUST NOT invoke CodeGraph-specific refresh orchestration after migration.
 - **FR-010**: Once structural replacement is proven, repository-owned CodeGraph lifecycle machinery—including refresh hooks, database ownership/recovery/locking, stale-state coordination, and obsolete health/bootstrap wrappers—MUST be removed unless a remaining active consumer is documented.
 - **FR-011**: Post-migration repository code MUST NOT own semantic or structural index build, watcher, freshness, persistence, recovery, reranker, or refresh-scheduling lifecycles.
 - **FR-012**: Every remaining semantic/vector/graph lifecycle component MUST have a documented active consumer; unused components, dependencies, tests, docs, and configuration MUST be deleted rather than retained as fallback.
