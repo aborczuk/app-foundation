@@ -77,6 +77,20 @@ def _resolve_executable(command: str) -> str | None:
     return shutil.which(command)
 
 
+def _rebase_repo_local_path(raw_path: str, repo_root: Path) -> str:
+    """Rebase configured repo-local absolute paths onto the active checkout."""
+    candidate = Path(raw_path)
+    if not candidate.is_absolute() or candidate.exists():
+        return raw_path
+    for marker in (".venv", ".codegraphcontext"):
+        if marker in candidate.parts:
+            marker_index = candidate.parts.index(marker)
+            return str(repo_root.joinpath(*candidate.parts[marker_index:]))
+    if candidate.name == repo_root.name:
+        return str(repo_root)
+    return raw_path
+
+
 def _send_jsonrpc(proc: subprocess.Popen[str], payload: dict[str, Any]) -> None:
     """Send one newline-delimited JSON-RPC message to the MCP server stdin."""
     assert proc.stdin is not None
@@ -166,13 +180,13 @@ def check_semble_mcp_readiness(
     if cfg_error or semble is None:
         return _fail("config", cfg_error or "invalid config")
 
-    command = str(semble["command"]).strip()
+    command = _rebase_repo_local_path(str(semble["command"]).strip(), root)
     resolved_exec = _resolve_executable(command)
     if not resolved_exec:
         return _fail("executable", f"executable not found on PATH: {command}")
 
     raw_cwd = semble.get("cwd")
-    cwd = Path(str(raw_cwd)) if raw_cwd else root
+    cwd = Path(_rebase_repo_local_path(str(raw_cwd), root)) if raw_cwd else root
     if not cwd.is_dir():
         return _fail("cwd", f"working directory does not exist: {cwd}")
 
@@ -182,7 +196,7 @@ def check_semble_mcp_readiness(
     raw_env = semble.get("env")
     if isinstance(raw_env, dict):
         for key, value in raw_env.items():
-            env[str(key)] = str(value)
+            env[str(key)] = _rebase_repo_local_path(str(value), root)
 
     try:
         proc = subprocess.Popen(

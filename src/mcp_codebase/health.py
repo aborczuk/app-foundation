@@ -200,14 +200,30 @@ def build_recovery_hint(
     )
 
 
+def _graph_snapshot_path(repo_root: Path) -> Path:
+    """Return the active repo-isolated CodeGraph snapshot, with legacy fallback."""
+    isolated = (
+        repo_root
+        / ".codegraphcontext"
+        / "home"
+        / ".codegraphcontext"
+        / "global"
+        / "db"
+        / "kuzudb"
+    )
+    legacy = repo_root / ".codegraphcontext" / "db" / "kuzudb"
+    return isolated if isolated.exists() else legacy
+
+
 def _classify_state(repo_root: Path) -> tuple[GraphHealthStatus, str]:
+    """Classify graph availability and freshness for one repository root."""
     if not repo_root.exists() or not repo_root.is_dir():
         return (
             GraphHealthStatus.UNAVAILABLE,
             "project root is missing or not a directory",
         )
 
-    db_path = repo_root / ".codegraphcontext" / "db" / "kuzudb"
+    db_path = _graph_snapshot_path(repo_root)
     lock_marker = _first_existing_path(repo_root, _LOCK_MARKERS)
     if lock_marker is not None:
         return (
@@ -258,6 +274,7 @@ def _classify_state(repo_root: Path) -> tuple[GraphHealthStatus, str]:
 
 
 def _read_last_index_error(repo_root: Path) -> tuple[GraphHealthStatus, str] | None:
+    """Return a persisted index failure classification when one exists."""
     error_path = repo_root / _LAST_INDEX_ERROR_FILE
     if not error_path.exists():
         return None
@@ -285,6 +302,7 @@ def _read_last_index_error(repo_root: Path) -> tuple[GraphHealthStatus, str] | N
 
 
 def _read_edit_drift(repo_root: Path) -> tuple[GraphHealthStatus, str] | None:
+    """Return stale status when repository edits differ from the indexed signature."""
     current_signature = _current_edit_signature(repo_root)
     cached_signature = _read_cached_edit_signature(repo_root)
 
@@ -303,6 +321,7 @@ def _read_edit_drift(repo_root: Path) -> tuple[GraphHealthStatus, str] | None:
 
 
 def _read_cached_edit_signature(repo_root: Path) -> str:
+    """Read the last indexed repository edit signature when available."""
     marker_path = repo_root / _LAST_EDIT_SIGNATURE_FILE
     if not marker_path.exists():
         return ""
@@ -318,7 +337,7 @@ def compute_content_edit_fingerprint(repo_root: Path) -> str:
     scripts_dir = Path(__file__).resolve().parents[2] / "scripts"
     if str(scripts_dir) not in sys.path:
         sys.path.insert(0, str(scripts_dir))
-    from cgc_owner import compute_content_edit_fingerprint as _compute_fingerprint
+    from cgc_owner import compute_content_edit_fingerprint as _compute_fingerprint  # type: ignore[import-not-found]
 
     return _compute_fingerprint(repo_root)
 
@@ -329,6 +348,7 @@ def _current_edit_signature(repo_root: Path) -> str:
 
 
 def _is_ignored_edit_path(relative_path: str) -> bool:
+    """Return whether a repository path is excluded from edit freshness checks."""
     ignored_prefixes = (
         ".codegraphcontext/",
         ".speckit/",
@@ -343,6 +363,7 @@ def _is_ignored_edit_path(relative_path: str) -> bool:
 
 
 def _preview_edit_signature(signature: str) -> str:
+    """Return a bounded display preview of an edit signature."""
     if not signature:
         return ""
     first_line = signature.splitlines()[0].strip()
@@ -350,6 +371,7 @@ def _preview_edit_signature(signature: str) -> str:
 
 
 def _first_existing_path(root: Path, candidates: Iterable[str]) -> Path | None:
+    """Return the first existing path from repository-relative candidates."""
     for relative in candidates:
         candidate = root / relative
         if candidate.exists():
@@ -358,10 +380,12 @@ def _first_existing_path(root: Path, candidates: Iterable[str]) -> Path | None:
 
 
 def _latest_source_mtime(repo_root: Path) -> tuple[float | None, Path | None]:
+    """Return the newest tracked source modification time and path."""
     latest_mtime: float | None = None
     latest_path: Path | None = None
 
     def maybe_update(path: Path) -> None:
+        """Update the newest-source accumulator from one readable path."""
         nonlocal latest_mtime, latest_path
         try:
             mtime = path.stat().st_mtime
@@ -393,6 +417,7 @@ def _latest_source_mtime(repo_root: Path) -> tuple[float | None, Path | None]:
 
 
 def _is_memory_pressure_detail(detail: str) -> bool:
+    """Return whether index failure detail indicates memory pressure."""
     normalized = detail.lower()
     return any(
         marker in normalized

@@ -39,6 +39,18 @@ class _ContextArgs:
     max_snippet_lines: int
 
 
+@dataclass(frozen=True)
+class _WindowArgs:
+    """Parsed and validated arguments for a bounded disk window."""
+
+    file_path: Path
+    start_line: int
+    end_line: int
+    pattern: str
+    use_hud_fast_path: bool
+    allow_fallback: bool
+
+
 def _semble_executable() -> str:
     """Return the repo-local Semble CLI executable path when available."""
     venv_semble = REPO_ROOT / ".venv" / "bin" / "semble"
@@ -157,6 +169,39 @@ def _parse_context_args(argv: list[str]) -> _ContextArgs | None:
     )
 
 
+def _parse_window_args(argv: list[str]) -> _WindowArgs | None:
+    """Parse the historical window arguments while enforcing the line cap."""
+    if len(argv) < 3:
+        print("ERROR: window mode requires: <file> <start_line> <end_line>", file=sys.stderr)
+        return None
+    try:
+        start = int(argv[1])
+        end = int(argv[2])
+    except ValueError:
+        print("ERROR: start_line and end_line must be integers", file=sys.stderr)
+        return None
+
+    pattern = ""
+    use_hud_fast_path = False
+    allow_fallback = False
+    for token in argv[3:]:
+        if token == "--hud-symbol":
+            use_hud_fast_path = True
+        elif token == "--allow-fallback":
+            allow_fallback = True
+        elif not pattern:
+            pattern = token
+        else:
+            print(f"ERROR: unexpected window argument: {token}", file=sys.stderr)
+            return None
+
+    target_file = _resolve_target_path(argv[0])
+    if start < 1 or end < start or (end - start + 1) > READ_CODE_MAX_LINES:
+        print(f"ERROR: invalid line range: {start}-{end}", file=sys.stderr)
+        return None
+    return _WindowArgs(target_file, start, end, pattern, use_hud_fast_path, allow_fallback)
+
+
 def _render_numbered_window(file_path: Path, start: int, end: int) -> int:
     """Print bounded 1-based line-numbered content directly from disk."""
     if not file_path.is_file():
@@ -175,24 +220,17 @@ def _render_numbered_window(file_path: Path, start: int, end: int) -> int:
     lines = file_path.read_text(encoding="utf-8", errors="replace").splitlines()
     clamped_end = min(end, len(lines))
     for line_no in range(start, clamped_end + 1):
-        print(f"{line_no}\t{lines[line_no - 1]}")
+        print(f"{line_no:6d}\t{lines[line_no - 1]}")
     return 0
 
 
 def read_code_window(argv: list[str], *, verbose: bool = False) -> int:
     """Read an explicit bounded line window directly from disk without any index refresh."""
     _ = verbose
-    if len(argv) != 3:
-        print("ERROR: window mode requires: <file> <start_line> <end_line>", file=sys.stderr)
+    parsed = _parse_window_args(argv)
+    if parsed is None:
         return 1
-    target_file = _resolve_target_path(argv[0])
-    try:
-        start = int(argv[1])
-        end = int(argv[2])
-    except ValueError:
-        print("ERROR: start_line and end_line must be integers", file=sys.stderr)
-        return 1
-    return _render_numbered_window(target_file, start, end)
+    return _render_numbered_window(parsed.file_path, parsed.start_line, parsed.end_line)
 
 
 def read_code_headings(argv: list[str], *, verbose: bool = False) -> int:

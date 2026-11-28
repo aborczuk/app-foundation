@@ -421,7 +421,7 @@ def finalize_solution(feature_id: str, correlation_id: str, *, phase: str = "sol
             repo_root=repo_root,
             feature_dir=feature_dir,
         )
-    stages.append({"stage": "tasking_stabilization", "result": tasking_stabilization})
+    stages.append({"stage": "tasking_chain_validate", "result": tasking_stabilization})
     if not bool(tasking_stabilization.get("ok", False)):
         raise RuntimeError("tasking_stabilization_incomplete")
 

@@ -57,7 +57,6 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
 def main(argv: list[str]) -> int:
     """CLI entrypoint for the setup-plan workflow."""
     args = _parse_args(argv)
-    bootstrap_session(Path(__file__).resolve().parents[3])
     if args.help_mode:
         print("Usage: setup_plan.py [--json]")
         print("  --json    Output results in JSON format")
@@ -70,6 +69,8 @@ def main(argv: list[str]) -> int:
         check_feature_branch(paths["CURRENT_BRANCH"], paths["HAS_GIT"] == "true")
     except SystemExit:
         return 1
+
+    bootstrap_session(Path(paths["REPO_ROOT"]))
 
     feature_dir = Path(paths["FEATURE_DIR"])
     impl_plan = Path(paths["IMPL_PLAN"])

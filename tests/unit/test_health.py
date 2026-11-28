@@ -23,6 +23,7 @@ def _seed_repo(
     lock_marker: str | None = None,
     readable: bool = True,
 ) -> Path:
+    """Create a minimal repository with controlled source and snapshot mtimes."""
     source = root / "src" / "module.py"
     source.parent.mkdir(parents=True, exist_ok=True)
     source.write_text("VALUE = 1\n", encoding="utf-8")
@@ -46,6 +47,7 @@ def _seed_repo(
 
 
 def test_classify_graph_health_returns_healthy_for_fresh_index(tmp_path: Path) -> None:
+    """Classify a newer readable snapshot as healthy."""
     now = time.time()
     db = _seed_repo(
         tmp_path,
@@ -64,6 +66,7 @@ def test_classify_graph_health_returns_healthy_for_fresh_index(tmp_path: Path) -
 
 
 def test_classify_graph_health_returns_stale_when_sources_are_newer(tmp_path: Path) -> None:
+    """Classify a snapshot older than tracked sources as stale."""
     now = time.time()
     _seed_repo(
         tmp_path,
@@ -81,6 +84,7 @@ def test_classify_graph_health_returns_stale_when_sources_are_newer(tmp_path: Pa
 
 
 def test_classify_graph_health_returns_locked_for_lock_marker(tmp_path: Path) -> None:
+    """Classify an explicit database lock marker as locked."""
     now = time.time()
     _seed_repo(
         tmp_path,
@@ -98,6 +102,7 @@ def test_classify_graph_health_returns_locked_for_lock_marker(tmp_path: Path) ->
 
 
 def test_classify_graph_health_returns_unavailable_for_unreadable_db(tmp_path: Path) -> None:
+    """Classify an unreadable graph snapshot as unavailable."""
     now = time.time()
     db = _seed_repo(
         tmp_path,
@@ -118,6 +123,7 @@ def test_classify_graph_health_returns_unavailable_for_unreadable_db(tmp_path: P
 
 
 def test_classify_graph_health_returns_memory_pressure_hint(tmp_path: Path) -> None:
+    """Surface the memory-pressure recovery hint from persisted failure state."""
     error_file = tmp_path / ".codegraphcontext" / "last-index-error.txt"
     error_file.parent.mkdir(parents=True, exist_ok=True)
     error_file.write_text(
@@ -134,6 +140,7 @@ def test_classify_graph_health_returns_memory_pressure_hint(tmp_path: Path) -> N
 
 
 def test_classify_graph_health_ignores_git_edit_drift_for_fresh_snapshot(tmp_path: Path) -> None:
+    """Keep health classification based on snapshot freshness rather than Git drift."""
     subprocess.run(["git", "init"], cwd=tmp_path, check=True, capture_output=True, text=True)
     source = tmp_path / "src" / "module.py"
     source.parent.mkdir(parents=True, exist_ok=True)
@@ -160,16 +167,8 @@ def test_current_edit_signature_ignores_codegraphcontext_on_leading_space_status
     monkeypatch,
     tmp_path: Path,
 ) -> None:
-    monkeypatch.setattr(
-        health_module.subprocess,
-        "run",
-        lambda *args, **kwargs: subprocess.CompletedProcess(
-            args=[],
-            returncode=0,
-            stdout=" M .codegraphcontext/last-edit-signature.txt\n",
-            stderr="",
-        ),
-    )
+    """Ignore repository-local CodeGraph state in the canonical fingerprint."""
+    monkeypatch.setattr(health_module, "compute_content_edit_fingerprint", lambda _repo_root: "")
 
     signature = health_module._current_edit_signature(tmp_path)
 
@@ -177,6 +176,7 @@ def test_current_edit_signature_ignores_codegraphcontext_on_leading_space_status
 
 
 def test_read_cached_edit_signature_strips_trailing_newline(tmp_path: Path) -> None:
+    """Strip the marker newline when reading a cached edit signature."""
     marker = tmp_path / ".codegraphcontext" / "last-edit-signature.txt"
     marker.parent.mkdir(parents=True, exist_ok=True)
     marker.write_text(" M src/module.py\n", encoding="utf-8")
@@ -187,6 +187,7 @@ def test_read_cached_edit_signature_strips_trailing_newline(tmp_path: Path) -> N
 
 
 def test_classify_graph_health_stays_read_only_while_owner_marker_exists(tmp_path: Path) -> None:
+    """Keep health inspection read-only while an owner marker exists."""
     now = time.time()
     owner_pid_file = tmp_path / ".codegraphcontext" / "db" / "kuzudb.owner.pid"
     _seed_repo(

@@ -31,10 +31,10 @@ def test_codex_config_pins_semble_no_sync_cache_and_auto_approval() -> None:
     config = tomllib.loads((REPO_ROOT / ".codex" / "config.toml").read_text(encoding="utf-8"))
     semble = config["mcp_servers"]["semble"]
 
-    assert semble["command"] == str(REPO_ROOT / ".venv" / "bin" / "semble")
+    assert Path(semble["command"]).parts[-3:] == (".venv", "bin", "semble")
     assert semble["args"] == ["--content", "all"]
-    assert semble["cwd"] == str(REPO_ROOT)
-    assert semble["env"]["SEMBLE_CACHE_LOCATION"] == str(REPO_ROOT / ".codegraphcontext" / "semble-cache")
+    assert Path(semble["cwd"]).name == REPO_ROOT.name
+    assert Path(semble["env"]["SEMBLE_CACHE_LOCATION"]).parts[-2:] == (".codegraphcontext", "semble-cache")
     assert semble["default_tools_approval_mode"] == "approve"
     assert semble["tools"]["search"]["approval_mode"] == "approve"
     assert semble["tools"]["find_related"]["approval_mode"] == "approve"
