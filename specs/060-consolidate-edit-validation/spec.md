@@ -177,7 +177,7 @@ The feature is complete in the production repository workflow when coding agents
 
 ## Resolved Decisions
 
-- **Discovery lifecycle is transitional**: 060's repo-owned stale/current evidence and explicit structural refresh paths are compatibility mechanisms for the current backends, not permanent architecture. Feature 061 MUST delete them where lifecycle-owning semantic/structural backends make them unnecessary; do not expand them for new backends.
+- **Discovery lifecycle boundary**: Feature 061 removes the legacy semantic-vector lifecycle after Semble is stable. Feature 060's CodeGraph stale/current evidence and explicit structural refresh paths remain the supported structural compatibility mechanism.
 - **Validation evidence boundary**: Reuse the existing `scripts/cgc_owner.py` content-fingerprint model combined with relevant validator configuration (`pyproject.toml`, `uv.lock`) and targeted test selection; full Python environment fingerprinting is out of scope.
 - **Authoritative read boundary**: Reuse the existing index-backed freshness checks for `read_code.py` (`context`, `find`, `analyze`), `cgc`, and `semble`; direct disk reads (`read_code.py window`, `read_markdown.py`) do not require index refresh.
 - **Benchmarking**: Dropped from `060` (owned by feature `062`).

@@ -18,10 +18,12 @@ SHELL_ENV = {"PATH": "/usr/bin:/bin"}
 
 
 def _copy_tree(src: Path, dest: Path) -> None:
+    """Copy a fixture tree into an isolated parity workspace."""
     shutil.copytree(src, dest)
 
 
 def _bootstrap_workspace(tmp_path: Path) -> Path:
+    """Create a temporary feature workspace for wrapper parity tests."""
     repo_root = tmp_path / "repo"
     repo_root.mkdir(parents=True, exist_ok=True)
 
@@ -88,6 +90,7 @@ if __name__ == "__main__":
 
 
 def _git(repo_root: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    """Run a required Git fixture command in a temporary repository."""
     return subprocess.run(
         ["git", *args],
         cwd=repo_root,
@@ -98,6 +101,7 @@ def _git(repo_root: Path, *args: str) -> subprocess.CompletedProcess[str]:
 
 
 def _bootstrap_create_feature_workspace(tmp_path: Path) -> Path:
+    """Create a committed main-branch fixture for feature creation tests."""
     repo_root = tmp_path / "repo"
     repo_root.mkdir(parents=True, exist_ok=True)
 
@@ -117,6 +121,7 @@ def _bootstrap_create_feature_workspace(tmp_path: Path) -> Path:
 
 
 def _attach_origin_main(repo_root: Path, remote_root: Path) -> None:
+    """Attach and seed a bare origin for the temporary main branch."""
     remote_root.mkdir(parents=True, exist_ok=True)
     subprocess.run(["git", "init", "--bare"], cwd=remote_root, check=True, capture_output=True, text=True)
     _git(repo_root, "remote", "add", "origin", str(remote_root))
@@ -124,6 +129,7 @@ def _attach_origin_main(repo_root: Path, remote_root: Path) -> None:
 
 
 def _run_shell(repo_root: Path, script_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    """Run a shell wrapper inside its isolated parity workspace."""
     return subprocess.run(
         ["bash", str(script_path), *args],
         cwd=repo_root,
@@ -135,6 +141,7 @@ def _run_shell(repo_root: Path, script_path: Path, *args: str) -> subprocess.Com
 
 
 def _run_python(repo_root: Path, script_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    """Run a Python entrypoint inside its isolated parity workspace."""
     env = os.environ.copy()
     pythonpath = env.get("PYTHONPATH")
     env["PYTHONPATH"] = f"{REPO_ROOT}:{pythonpath}" if pythonpath else str(REPO_ROOT)
@@ -149,6 +156,7 @@ def _run_python(repo_root: Path, script_path: Path, *args: str) -> subprocess.Co
 
 
 def _run_shell_source(repo_root: Path, command: str) -> subprocess.CompletedProcess[str]:
+    """Run a sourced shell command inside its parity workspace."""
     return subprocess.run(
         ["bash", "-lc", command],
         cwd=repo_root,
@@ -160,6 +168,7 @@ def _run_shell_source(repo_root: Path, command: str) -> subprocess.CompletedProc
 
 
 def _normalize_text(text: str, repo_root: Path) -> str:
+    """Replace a temporary repository path with a stable marker."""
     return text.replace(str(repo_root), "<REPO_ROOT>")
 
 
@@ -195,6 +204,7 @@ def _normalize_stderr(text: str, repo_root: Path) -> str:
 
 
 def _normalize_value(value: object, repo_root: Path) -> Any:
+    """Normalize repository paths recursively in structured output."""
     if isinstance(value, dict):
         return {key: _normalize_value(item, repo_root) for key, item in value.items()}
     if isinstance(value, list):
@@ -210,6 +220,7 @@ def _assert_parity(
     python_result: subprocess.CompletedProcess[str],
     python_repo: Path,
 ) -> None:
+    """Assert equivalent exit status, stdout, and normalized stderr."""
     assert shell_result.returncode == python_result.returncode, (
         f"exit code mismatch\nshell={shell_result.returncode}\npython={python_result.returncode}\n"
         f"shell stderr={shell_result.stderr}\npython stderr={python_result.stderr}"
@@ -223,6 +234,7 @@ def _assert_parity(
 
 
 def test_check_prerequisites_json_parity(tmp_path: Path) -> None:
+    """Keep prerequisite JSON output aligned across migrated entrypoints."""
     shell_repo = _bootstrap_workspace(tmp_path / "shell")
     python_repo = _bootstrap_workspace(tmp_path / "python")
 
@@ -261,6 +273,7 @@ def test_check_prerequisites_json_parity(tmp_path: Path) -> None:
 
 
 def test_check_prerequisites_missing_plan_parity(tmp_path: Path) -> None:
+    """Keep missing-plan failures aligned across migrated entrypoints."""
     shell_repo = _bootstrap_workspace(tmp_path / "shell")
     python_repo = _bootstrap_workspace(tmp_path / "python")
 
@@ -283,6 +296,7 @@ def test_check_prerequisites_missing_plan_parity(tmp_path: Path) -> None:
 
 
 def test_check_prerequisites_missing_tasks_parity(tmp_path: Path) -> None:
+    """Keep missing-task failures aligned across migrated entrypoints."""
     shell_repo = _bootstrap_workspace(tmp_path / "shell")
     python_repo = _bootstrap_workspace(tmp_path / "python")
 
@@ -309,6 +323,7 @@ def test_check_prerequisites_missing_tasks_parity(tmp_path: Path) -> None:
 
 
 def test_setup_plan_parity(tmp_path: Path) -> None:
+    """Keep setup-plan output aligned across migrated entrypoints."""
     shell_repo = _bootstrap_workspace(tmp_path / "shell")
     python_repo = _bootstrap_workspace(tmp_path / "python")
 
@@ -331,6 +346,7 @@ def test_setup_plan_parity(tmp_path: Path) -> None:
 
 
 def test_setup_plan_branch_validation_parity(tmp_path: Path) -> None:
+    """Keep setup-plan branch validation aligned across entrypoints."""
     shell_repo = _bootstrap_workspace(tmp_path / "shell")
     python_repo = _bootstrap_workspace(tmp_path / "python")
 
@@ -360,6 +376,7 @@ def test_setup_plan_branch_validation_parity(tmp_path: Path) -> None:
 
 
 def test_create_new_feature_allows_dirty_main_parity(tmp_path: Path) -> None:
+    """Keep dirty-main feature creation behavior aligned."""
     shell_repo = _bootstrap_create_feature_workspace(tmp_path / "shell")
     python_repo = _bootstrap_create_feature_workspace(tmp_path / "python")
 
@@ -396,6 +413,7 @@ def test_create_new_feature_allows_dirty_main_parity(tmp_path: Path) -> None:
 
 
 def test_create_new_feature_blocks_dirty_non_main_before_switch_parity(tmp_path: Path) -> None:
+    """Keep dirty non-main rejection behavior aligned."""
     shell_repo = _bootstrap_create_feature_workspace(tmp_path / "shell")
     python_repo = _bootstrap_create_feature_workspace(tmp_path / "python")
 
@@ -431,6 +449,7 @@ def test_create_new_feature_blocks_dirty_non_main_before_switch_parity(tmp_path:
 
 
 def test_create_new_feature_allows_unpushed_main_parity(tmp_path: Path) -> None:
+    """Keep unpushed-main feature creation behavior aligned."""
     shell_repo = _bootstrap_create_feature_workspace(tmp_path / "shell")
     python_repo = _bootstrap_create_feature_workspace(tmp_path / "python")
 
@@ -474,6 +493,7 @@ def test_create_new_feature_allows_unpushed_main_parity(tmp_path: Path) -> None:
 
 
 def test_update_agent_context_parity(tmp_path: Path) -> None:
+    """Keep agent-context update output aligned across wrappers."""
     shell_repo = _bootstrap_workspace(tmp_path / "shell")
     python_repo = _bootstrap_workspace(tmp_path / "python")
 
@@ -506,6 +526,7 @@ def test_update_agent_context_parity(tmp_path: Path) -> None:
 
 
 def test_read_markdown_parity(tmp_path: Path) -> None:
+    """Keep bounded Markdown reader output aligned across wrappers."""
     shell_repo = _bootstrap_workspace(tmp_path / "shell")
     python_repo = _bootstrap_workspace(tmp_path / "python")
 
@@ -540,6 +561,7 @@ We compare prefix matching here.
 
 
 def test_read_code_parity(tmp_path: Path) -> None:
+    """Keep bounded code reader output aligned across wrappers."""
     shell_repo = _bootstrap_workspace(tmp_path / "shell")
     python_repo = _bootstrap_workspace(tmp_path / "python")
 
@@ -580,6 +602,7 @@ def helper():
 
 
 def test_read_helper_missing_targets_parity(tmp_path: Path) -> None:
+    """Keep missing-target reader failures aligned across wrappers."""
     shell_repo = _bootstrap_workspace(tmp_path / "shell")
     python_repo = _bootstrap_workspace(tmp_path / "python")
 
@@ -626,10 +649,11 @@ def test_read_helper_missing_targets_parity(tmp_path: Path) -> None:
     _assert_parity(code_shell, shell_repo, code_python, python_repo)
     assert code_shell.returncode == 1
     normalized_code_stderr = _normalize_text(code_shell.stderr, shell_repo)
-    assert "read-code preflight requires a healthy vector index." in normalized_code_stderr
+    assert "unsupported context flag: --allow-fallback" in normalized_code_stderr
 
 
 def test_read_markdown_wrapper_source_compatibility(tmp_path: Path) -> None:
+    """Verify sourced Markdown wrapper compatibility."""
     repo_root = _bootstrap_workspace(tmp_path / "repo")
     (repo_root / "docs").mkdir(parents=True, exist_ok=True)
     (repo_root / "docs" / "notes.md").write_text(
@@ -649,6 +673,7 @@ Wrapper source compatibility check.
 
 
 def test_read_code_wrapper_source_compatibility(tmp_path: Path) -> None:
+    """Verify sourced code wrapper compatibility."""
     repo_root = _bootstrap_workspace(tmp_path / "repo")
     (repo_root / "src").mkdir(parents=True, exist_ok=True)
     (repo_root / "src" / "sample.py").write_text(
@@ -669,4 +694,4 @@ def test_read_code_wrapper_source_compatibility(tmp_path: Path) -> None:
     )
 
     assert result.returncode == 1, result.stderr
-    assert "read-code preflight requires a healthy vector index." in result.stderr
+    assert "unsupported context flag: --allow-fallback" in result.stderr

@@ -53,7 +53,12 @@ def _copy_script_repo(tmp_path: Path) -> Path:
     scripts_dir.mkdir(parents=True, exist_ok=True)
     db_dir.mkdir(parents=True, exist_ok=True)
 
-    for name in ("cgc_safe_index.py", "cgc_index_repo.py", "cgc_owner.py"):
+    for name in (
+        "cgc_safe_index.py",
+        "cgc_index_repo.py",
+        "cgc_owner.py",
+        "workflow_evidence.py",
+    ):
         shutil.copy2(REPO_ROOT / "scripts" / name, scripts_dir / name)
         (scripts_dir / name).chmod(0o755)
 

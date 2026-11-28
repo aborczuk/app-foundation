@@ -24,7 +24,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from read_code_health import codegraph_health_probe  # noqa: E402
 from uv_env import repo_uv_env  # noqa: E402
-from workflow_evidence import repo_local_tool_env, stale_scopes_for_backend  # noqa: E402
+from workflow_evidence import mark_scope_current, repo_local_tool_env, stale_scopes_for_backend  # noqa: E402
 
 
 def bootstrap_session(scope_path: Path | None = None) -> dict[str, Any]:
@@ -75,6 +75,15 @@ def bootstrap_session(scope_path: Path | None = None) -> dict[str, Any]:
                     "exit_code": proc.returncode,
                     "detail": detail,
                 }
+            )
+
+    if warmed_scopes:
+        for relative_scope in warmed_scopes:
+            mark_scope_current(
+                REPO_ROOT,
+                backend="codegraph",
+                scope=relative_scope,
+                edit_signature="",
             )
 
     refreshed = len(failed_scopes) == 0

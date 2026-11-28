@@ -60,20 +60,23 @@ Agents own:
 
 `scripts/read_code.py` owns:
 
-- bounded local file windows after Semble anchoring
-- fallback semantic lookup when Semble is unavailable
-- existing scratchpad candidate stepping for read-code results
+- bounded local file windows directly from disk after Semble anchoring
+- Semble CLI fallback (`context`) and CodeGraph CLI fallback (`find`/`analyze`) when MCP is unavailable
 
-CodeGraph owns:
+CodeGraphContext owns:
 
-- callers, callees, dependencies, hierarchy, and blast-radius analysis
-- graph refresh and stale-state handling
+- callers, callees, dependencies, hierarchy, impact, blast-radius, and shortest-path analysis
+- guarded structural refresh, recovery, and freshness evidence through the Feature 060 lifecycle
+
+`codebase-lsp` owns:
+
+- Python type inference (`get_type`) and pyright diagnostics (`get_diagnostics`)
 
 ## Current Reuse Boundary
 
 Guaranteed now:
 
-- One loaded Semble MCP server can reuse its in-process model and index cache during that agent session.
+- One loaded Semble MCP server (`/Users/andreborczuk/app-foundation/.venv/bin/semble --content all`) reuses its in-process model and index cache across sequential queries in that agent session.
 - Separate Semble CLI calls reuse the repo-local on-disk cache when `SEMBLE_CACHE_LOCATION` points at `.codegraphcontext/semble-cache`.
 - The workspace cache avoids user-level cache permission errors for Semble index writes.
 
@@ -81,8 +84,8 @@ Not guaranteed now:
 
 - A new Codex or Claude session automatically sees Semble until the session reloads MCP configuration.
 - A separate CLI invocation shares the MCP process memory cache.
-- Semble's index freshness is the same as CodeGraph freshness; each system owns its own cache/freshness boundary.
-- Semble replaces CodeGraph structural analysis.
+- Semble owns semantic cache/index freshness independently of CodeGraph structural freshness.
+- Semble does not replace CodeGraph structural analysis.
 
 ## Verified Behavior
 
@@ -140,7 +143,7 @@ The MCP-style entrypoint was verified by launching `uv run semble --content all`
 2. If a candidate is close but incomplete, run Semble `find_related` from the candidate file and line.
 3. Open a bounded local window only for the selected anchor.
 4. Use `scripts/read_code.py context` only when Semble is unavailable or when a focused semantic follow-up is needed.
-5. Use CodeGraph only after anchoring when the question is structural: callers, callees, dependencies, hierarchy, or blast radius.
+5. Use Graphify MCP (`get_neighbors`, `affected`, `shortest_path`, `get_node`) after anchoring when the question is structural: callers, callees, dependencies, hierarchy, or blast radius.
 
 ## Where To Change It
 

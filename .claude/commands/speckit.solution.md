@@ -69,12 +69,12 @@ It also expects `spec.json` from `/speckit.plan` to be present as the stable mac
 - Now that there are clear tasks from the plan, what is needed is that the tasks are small enough to be done as a unit of work. So they need Estimates and if they are too large, they need to be broken down.
 
 To do that:
-- Create a spawned subagent on `gpt-5.4-mini` with the command instructions from `/speckit.estimate`
+- Create an `estimate` subagent on `gpt-5.4-mini` with the command instructions from `/speckit.estimate`
 - Use `spawn_agent`.
 - Do not use `fork_context: true`.
 - Pass a focused prompt and the specific file references the subagent needs.
 - Set `model: gpt-5.4-mini`.
-- If the estimate is above 8/13 for any task, create another spawned sub agent for `/speckit.breakdown` to break it down
+- If the estimate is above 8/13 for any task, create a `breakdown` subagent on `gpt-5.4-mini` with the command instructions from `/speckit.breakdown`.
 - Use `spawn_agent`.
 - Do not use `fork_context: true`.
 - Pass a focused prompt and the specific file references the subagent needs.

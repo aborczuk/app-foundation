@@ -70,23 +70,19 @@ Never read `.speckit/*-ledger.jsonl` files directly. All access routes through s
 
 ## Operational Bootstrap
 
-### Codebase MCP Toolkit
+### Codebase MCP Toolkit (4-Layer Thin Ownership Contract — Feature 061)
 
-**Semble** (server name: `semble`) — MCP-managed codebase research via fast candidate search and related-code discovery.
-
-Registration: `uv run semble --content all` with `cwd: /Users/andreborczuk/app-foundation` and `SEMBLE_CACHE_LOCATION=/Users/andreborczuk/app-foundation/.codegraphcontext/semble-cache`.
-
-Use Semble first for codebase research. It returns file and line anchors without dumping file bodies. After Semble anchors a candidate, use bounded local windows for exact inspection and CodeGraph for structural callers/callees/dependency blast radius.
-
-**CodeGraphContext** (server name: `codegraph`) — graph-based code intelligence via tree-sitter + Redis (FalkorDB module, via redislite).
-
-Start server: `uv run cgc mcp start` (runs in foreground; stop with Ctrl+C or background with `&`)
-
-**codebase-lsp** (server name: `codebase-lsp`) — pyright-backed type inference and diagnostics:
-- `get_type` — infer the Python type at a specific source location (file, line, column)
-- `get_diagnostics` — return the full pyright diagnostic list for a Python file
-
-Registration: `uv run python -m mcp_codebase` with `cwd: /Users/andreborczuk/app-foundation`
+1. **Semble** (server name: `semble`) — MCP-managed semantic codebase research via fast candidate search and related-code discovery.
+   - Registration: `/Users/andreborczuk/app-foundation/.venv/bin/semble --content all` with `cwd: /Users/andreborczuk/app-foundation`, `default_tools_approval_mode = "approve"`, and `SEMBLE_CACHE_LOCATION=/Users/andreborczuk/app-foundation/.codegraphcontext/semble-cache`.
+   - Use Semble first for codebase research. It returns file and line anchors without dumping file bodies.
+2. **CodeGraphContext** (server name: `codegraph`) — structural code graph for callers, callees, dependencies, inheritance hierarchy, impact/blast radius, and call chains.
+   - Registration: `uv run cgc mcp start` with `cwd: /Users/andreborczuk/app-foundation`.
+   - Feature 060 owns safe indexing, refresh, recovery, and freshness evidence through `cgc_safe_index.py`, `hook_refresh_indexes.py`, and `workflow_evidence.py`.
+3. **codebase-lsp** (server name: `codebase-lsp`) — pyright-backed type inference and diagnostics:
+   - `get_type` — infer the Python type at a specific source location (file, line, column)
+   - `get_diagnostics` — return the full pyright diagnostic list for a Python file
+   - Registration: `uv run python -m mcp_codebase` with `cwd: /Users/andreborczuk/app-foundation`
+4. **Direct bounded disk reads** (`scripts/read_code.py window`, `scripts/read_markdown.py`) — deterministic line-bounded reads directly from disk with zero index dependencies.
 
 1. Think Before Coding
 Don't assume. Don't hide confusion. Surface tradeoffs.
@@ -162,7 +158,7 @@ Then use the guarded CLI read surface for exact bounded inspection:
 - `uv run --no-sync python scripts/read_code.py analyze <command> <query>`
 - `uv run --no-sync python scripts/read_code.py window <file> <start> <end>`
 
-The Semble MCP server keeps model/index state warm for the agent session. The CLI fallback uses the same workspace cache. The read-code commands run semantic query and reranking in the same Python process as the read. Scratchpad state supports bounded follow-up reads across invocations.
+The Semble MCP server keeps model/index state warm for the agent session. The CLI fallback (`scripts/read_code.py context`) uses the same workspace cache, and `scripts/read_code.py find` / `analyze` query `graphify-out/graph.json` directly without any repo-owned vector DB or reranker.
 
 0. **Start with Semble**
    - Use Semble `search` for natural-language queries, symbols, strings, docs, config, or the best matching seam.
@@ -260,30 +256,28 @@ Examples:
    
    - This keeps markdown reads bounded and intent-driven, just like code reads.
 
-8. If read preflight reports a missing/stale vector DB, bootstrap it through the repo maintenance flow before relying on the result.
+8. If CodeGraph is stale after structural edits, use the guarded Feature 060 refresh path through `scripts/hook_refresh_indexes.py` or `scripts/cgc_safe_index.py`.
 
 ### Accepted Read Path Summary
 
-- Codex agents should use Semble first for normal codebase research.
-- Codex agents should use the guarded `scripts/read_code.py` CLI for bounded local inspection after Semble anchoring, or as fallback when Semble is unavailable.
-- CodeGraph remains the structural follow-up path for callers, callees, dependencies, hierarchy, and blast-radius analysis.
-- Semantic query and rerank run in the same Python process as the command; no read-code MCP server is registered or launched.
-- Fresh CLI invocations pay local service/model initialization independently. Scratchpad candidate stepping and metadata history persist as repository artifacts across invocations.
-- The expected command sequence is: run Semble `search`, optionally run Semble `find_related`, open a bounded local window for the selected file/line anchor, then use read-code `context`/`find`/`analyze` only as needed.
+- Codex agents should use Semble MCP first for normal semantic codebase research (`search`, `find_related`).
+- Codex agents should use CodeGraphContext through `scripts/read_code.py find` / `analyze` or the `codegraph` MCP for structural callers, callees, dependencies, hierarchy, and blast-radius analysis.
+- Codex agents should use the guarded `scripts/read_code.py` CLI (`window`, `headings`, `context`, `find`, `analyze`) for bounded local inspection directly from disk or CLI fallback when MCP is unavailable.
+- Legacy repo-owned vector DBs and warmed rerankers have been retired (Feature `061`); Feature 060 CodeGraph lifecycle wrappers remain active for structural discovery.
 
 
 ### Edit Efficiency
 
-**Single-Owner Validation, Freshness, and Commit Lifecycle (Feature 060)**:
+**Single-Owner Validation and Commit Lifecycle (Features 060 & 061)**:
 
 | Responsibility | Canonical Owner | Execution Point & Rule |
 |---|---|---|
-| Edit tracking & staleness marking | `scripts/hook_posttool_edit_validation.py` + `scripts/workflow_evidence.py` | `PostToolUse` on `Edit|Write|MultiEdit|apply_patch`. Records changed paths and marks affected discovery scopes `stale` under `.codegraphcontext/workflow-state/`. Runs **zero** validators and **zero** synchronous refreshes so multi-file intermediate edits are never blocked. |
+| Edit tracking | `scripts/hook_posttool_edit_validation.py` + `scripts/workflow_evidence.py` | `PostToolUse` on `Edit|Write|MultiEdit|apply_patch`. Records changed paths under `.codegraphcontext/workflow-state/changed_paths.json`. Runs **zero** validators and **zero** discovery refreshes so multi-file intermediate edits are never blocked. |
 | Optional intermediate validation | `scripts/edit_code.py validate` | Agent-invoked on demand. Runs `pytest_guard`, `ruff_guard`, `pyright_guard`, and `validate_python_docstrings` using content/config/lockfile/selector-bound evidence in `.codegraphcontext/workflow-state/evidence.json`. |
-| Mandatory closeout validation & final freshness | `scripts/edit_code.py sync` | Task closeout. Runs the same validation engine with **no skip bypasses** (`--skip-ruff` / `--skip-pyright` removed from `sync`), reuses valid evidence so unchanged states run each validator at most once, verifies/refreshes remaining stale discovery scopes, and emits commit evidence before `git commit`. |
-| On-demand discovery freshness | `scripts/read_code_health.py` + `scripts/read_code.py` | Authoritative reads (`context`, `find`, `analyze`) refresh stale affected scopes before returning results, skip duplicate refreshes on clean state, and fail closed with stderr on refresh error. Direct disk reads (`window`, `read_markdown.py`) never trigger index refresh. |
-| Commit fallback safeguards | `.githooks/pre-commit` (`scripts/git_pre_commit_lint.py`) & `.githooks/post-commit` (`scripts/git_post_commit_refresh.py`) | Direct Git commits. Always active; skip duplicate `ruff` or index refresh only when persisted commit evidence matches exact staged/committed content and config. |
-| Session bootstrap & sandbox isolation | `scripts/bootstrap_session.py`, `scripts/cgc_safe_index.py`, `scripts/workflow_evidence.py:repo_local_tool_env` | Skips multi-scope indexing when CodeGraph is already healthy and clean, aggregates multi-scope failures with subprocess stderr, and isolates `HOME`/`XDG_*`/CodeGraph/Semble caches to `.codegraphcontext/` with zero `~/.codegraphcontext` access. |
+| Mandatory closeout validation & commit evidence | `scripts/edit_code.py sync` | Task closeout. Runs the same validation engine with **no skip bypasses** (`--skip-ruff` / `--skip-pyright` removed from `sync`), reuses valid evidence so unchanged states run each validator at most once, and emits commit evidence before `git commit`. |
+| Discovery lifecycles | Semble MCP + CodeGraphContext | Semble owns semantic indexing/cache; Feature 060 owns CodeGraph structural refresh, recovery, and freshness evidence. Zero repo-owned legacy vector/reranker lifecycle. |
+| Commit fallback safeguards | `.githooks/pre-commit` (`scripts/git_pre_commit_lint.py`) | Direct Git commits. Always active; skips duplicate `ruff` only when persisted evidence matches exact staged content and config. |
+| Session bootstrap & sandbox isolation | `scripts/bootstrap_session.py`, `scripts/workflow_evidence.py:repo_local_tool_env` | Pins repo-local `UV_CACHE_DIR`, isolates `HOME`/`XDG_*`/Semble caches inside `.codegraphcontext/`, and preserves guarded CodeGraph warmup. |
 
 - Use `scripts/edit_code.py` to edit code in this repo:
 ```bash
@@ -320,11 +314,11 @@ uv run python scripts/edit_code.py sync --paths <touched-paths> --tests <pytest-
 - Do not advance past an edit batch until its validation loop passes or the failure is understood and intentionally deferred.
 - Verify once after the patch set is complete as a final end-to-end pass, not instead of batch-level validation.
 - Treat a completed edit as the basic unit of work: keep the patch set coherent, verify it, then hand it off as one synced change.
-- If codegraph is only needed after the batch, prefer finishing the batch first and then running the refresh hook once; if a later codegraph read overlaps the changed scope, the read helper's stale detection will force the needed scoped refresh before you rely on it.
+- Semble and Graphify own their own discovery lifecycles; refresh Graphify natively via `.venv/bin/graphify update .` when structural changes need updating.
 
 ### Final Edit Handoff
 
-- Finish with `uv run python scripts/edit_code.py sync --paths <paths> --tests <tests> --commit-message "<message>"` (adding `--no-push` if staying local); `edit_code.py sync` owns mandatory closeout validation, final discovery freshness verification/refresh, commit-evidence emission, and commit/push.
+- Finish with `uv run python scripts/edit_code.py sync --paths <paths> --tests <tests> --commit-message "<message>"` (adding `--no-push` if staying local); `edit_code.py sync` owns mandatory closeout validation, commit-evidence emission, and commit/push.
 - Commit once per completed edit unit; small, well-described commits are the basic unit of maintainable code.
 - Commit messages should describe one coherent edit unit clearly and narrowly.
 - Do not split one logical edit across multiple unsynced handoffs unless the user explicitly wants an intermediate checkpoint.
@@ -332,5 +326,5 @@ uv run python scripts/edit_code.py sync --paths <touched-paths> --tests <pytest-
   - targeted tests for the touched behavior via `scripts/pytest_guard.py`
   - static type diagnostics via `scripts/pyright_guard.py` / `codebase-lsp`
   - lint via `scripts/ruff_guard.py` and docstrings via `scripts/validate_python_docstrings.py`
-  - discovery freshness verification/refresh and commit-evidence emission (owned by `edit_code.py sync`; do not invoke `scripts/hook_refresh_indexes.py` directly)
+  - commit-evidence emission (owned by `edit_code.py sync`)
   - commit the coherent edit unit and push when syncing the branch

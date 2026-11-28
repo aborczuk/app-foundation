@@ -1,0 +1,141 @@
+{
+  "artifact_kind": "spec_details",
+  "artifacts": {
+    "plan_md": "/Users/andreborczuk/app-foundation/specs/061-persistent-repo-research-backends/plan.md"
+  },
+  "design_slices": [
+    {
+      "estimate": "medium",
+      "file_symbol_seams": [],
+      "file_symbol_seams_raw": "",
+      "implementation_directive": "Update `.codex/config.toml` so `[mcp_servers.semble]` uses `uv run --no-sync semble --content all`, pins `UV_CACHE_DIR` and `SEMBLE_CACHE_LOCATION` inside `.codegraphcontext/`, and sets `approval_mode = \"auto\"` for both `search` and `find_related`. Create `scripts/semble_mcp_readiness.py` implementing categorized readiness checks (`config`, `executable`, `cwd`, `process_start`, `tool_registration`) over MCP stdio JSON-RPC (`initialize`, `tools/list`, and multi-query `tools/call` verification). Add unit tests for every failure category and live verification confirming fresh-session registration and 5 sequential searches reusing one MCP stdio process (FR-001\u2013FR-005, SC-001\u2013SC-003).",
+      "slice_id": "PL-01",
+      "title": "Harden Semble MCP Config and Categorized Readiness Probe",
+      "why": ""
+    },
+    {
+      "estimate": "high",
+      "file_symbol_seams": [],
+      "file_symbol_seams_raw": "",
+      "implementation_directive": "Update `scripts/read_code.py` (`context` mode) to use Semble CLI fallback rather than legacy Chroma/reranker daemons, remove `reranker_runtime` / `reranker_daemon` / vector query & preflight code from `scripts/read_code.py` and `scripts/read_code_health.py`, and remove `_refresh_vector` from `scripts/hook_refresh_indexes.py`. Preserve `window`, `headings`, and PreToolUse read guards (FR-001, FR-006, FR-007, SC-004).",
+      "slice_id": "PL-02",
+      "title": "Migrate read_code and read_code_health off Legacy Semantic Vector Stack",
+      "why": ""
+    },
+    {
+      "estimate": "medium",
+      "file_symbol_seams": [],
+      "file_symbol_seams_raw": "",
+      "implementation_directive": "Remove legacy `VectorIndexService`, `IndexScope`, and `DEFAULT_VECTOR_DB_PATH` imports/tools from `src/mcp_codebase/server.py`, `src/mcp_codebase/health.py`, and `src/mcp_codebase/doctor.py` while keeping `get_type` and `get_diagnostics` intact. Delete obsolete legacy semantic modules (`src/mcp_codebase/index/`, `src/mcp_codebase/indexer.py`, `src/mcp_codebase/project_backend_server.py`, `src/mcp_codebase/persistence_probe_server.py`), remove unused Chroma/FastEmbed/FlagEmbedding dependencies from `pyproject.toml`, and retire/update superseded vector tests (FR-006, FR-007, FR-012, SC-005).",
+      "slice_id": "PL-03",
+      "title": "Decouple codebase-lsp and Delete Obsolete Legacy Semantic Vector Modules",
+      "why": ""
+    },
+    {
+      "estimate": "medium",
+      "file_symbol_seams": [],
+      "file_symbol_seams_raw": "",
+      "implementation_directive": "Add `graphifyy[mcp]` dependency, add `graphify-out/` to `.gitignore`, register `[mcp_servers.graphify]` (`graphify-mcp --graph .../graphify-out/graph.json`, read-only `auto` approval) in `.codex/config.toml`, and run a representative structural evaluation suite comparing Graphify against CodeGraph on callers, callees, dependencies, hierarchy, impact, and blast-radius queries on this repo while verifying Graphify's native update/reload lifecycle (FR-008, FR-009, SC-006).",
+      "slice_id": "PL-04",
+      "title": "Evaluate and Register Graphify MCP as Structural Graph Backend",
+      "why": ""
+    },
+    {
+      "estimate": "medium",
+      "file_symbol_seams": [],
+      "file_symbol_seams_raw": "",
+      "implementation_directive": "Update remaining structural discovery callers (`scripts/read_code.py` `find`/`analyze`, `scripts/speckit_plan_step.py`, and thin adapter helpers) to consume Graphify (`graphify-mcp` / `graphify-out/graph.json`) without invoking CodeGraph (`cgc`) or repository-owned graph refresh commands (FR-009, FR-013, SC-007).",
+      "slice_id": "PL-05",
+      "title": "Migrate Structural Discovery Callers from CodeGraph to Graphify",
+      "why": ""
+    },
+    {
+      "estimate": "high",
+      "file_symbol_seams": [],
+      "file_symbol_seams_raw": "",
+      "implementation_directive": "Once Graphify parity is verified, remove `[mcp_servers.codegraph]` from `.codex/config.toml`, remove `codegraphcontext` dependency from `pyproject.toml`, delete obsolete CodeGraph lifecycle scripts (`scripts/cgc_safe_index.py`, `scripts/cgc_owner.py`, `scripts/hook_refresh_indexes.py`, `scripts/git_post_commit_refresh.py` CodeGraph refresh, CodeGraph warming in `scripts/bootstrap_session.py`), strip transitional discovery freshness state from `scripts/workflow_evidence.py` and `scripts/edit_code.py` (retaining validation/commit evidence), and remove/update superseded CodeGraph tests (FR-010, FR-011, FR-012, SC-007, SC-008).",
+      "slice_id": "PL-06",
+      "title": "Delete Repo-Owned CodeGraph Lifecycle Machinery and Transitional Freshness State",
+      "why": ""
+    },
+    {
+      "estimate": "low",
+      "file_symbol_seams": [],
+      "file_symbol_seams_raw": "",
+      "implementation_directive": "Update `AGENTS.md`, `docs/governance/semble-codebase-research.md`, `docs/governance/shell-hook-guards.md`, `docs/governance/pipeline-driver-readme.md`, `docs/governance/speckit-end-to-end.md`, and `docs/governance/read-code-stdio-worker.md` to establish the 4-layer ownership contract (Semble + Graphify + LSP + direct bounded disk reads) and stop assigning warmed-reranker ownership to feature `061` (FR-007, FR-013).",
+      "slice_id": "PL-07",
+      "title": "Align Governance Docs to Thin 4-Layer Ownership Contract",
+      "why": ""
+    },
+    {
+      "estimate": "medium",
+      "file_symbol_seams": [],
+      "file_symbol_seams_raw": "",
+      "implementation_directive": "Run end-to-end live verification (fresh-session Semble 5-query MCP, Graphify structural queries, `codebase-lsp` `get_type`/`get_diagnostics`, bounded-read guardrails, zero repo-owned semantic/graph lifecycle audit), emit before/after latency/token/task-success benchmark comparison, and record the quantified deletion inventory (files, LOC, dependencies removed) in `specs/061-persistent-repo-research-backends/quickstart.md` (FR-014, FR-015, SC-001\u2013SC-010).",
+      "slice_id": "PL-08",
+      "title": "Live Verification, Before/After Benchmark Evidence, and Deletion Inventory",
+      "why": ""
+    }
+  ],
+  "domains": {
+    "reasoning": {
+      "code patterns": "Migrates remaining semantic discovery callers to Semble and deletes obsolete vector/index/embed/rerank lifecycle modules without touching CodeGraph or LSP responsibilities.",
+      "environment": "Hardens `.codex/config.toml` Semble MCP command/args/cwd/env (`--no-sync`, repo-local `UV_CACHE_DIR` and `SEMBLE_CACHE_LOCATION`) and read-only `auto` approval policy for fresh Codex sessions.",
+      "ops governance": "Aligns `AGENTS.md`, feature 059 governance docs, and `docs/governance/semble-codebase-research.md` so Semble MCP is the single semantic path and warmed-reranker ownership is no longer assigned to feature 061.",
+      "resilience": "Adds categorized Semble MCP readiness diagnostics distinguishing config, executable, cwd, process-start, and tool-registration failures instead of reporting a generic unavailable state.",
+      "testing": "Verifies live fresh-session Semble MCP registration and 5-query single-process reuse before legacy removal, plus regression checks for CodeGraph, LSP (`get_type`, `get_diagnostics`), and bounded-read guardrails."
+    },
+    "relevant": [
+      "environment",
+      "resilience",
+      "code patterns",
+      "ops governance",
+      "testing"
+    ]
+  },
+  "feature_id": "061-persistent-repo-research-backends",
+  "risk": {
+    "external_dependency_uncertainty": "low",
+    "human_operator_dependency": "low",
+    "overall": "medium",
+    "repo_uncertainty": "low",
+    "requirement_clarity": "low",
+    "runtime_side_effect_risk": "medium",
+    "state_data_migration_risk": "low"
+  },
+  "routing": {
+    "architecture_diagram": true,
+    "external_research": false,
+    "plan_level": "comprehensive",
+    "relevant_domains": [
+      "environment",
+      "resilience",
+      "code patterns",
+      "ops governance",
+      "testing"
+    ],
+    "routing_reason": "Two-stage migration (stabilize Semble MCP first, then retire the legacy vector/reranker stack across scripts and src/mcp_codebase) benefits from an explicit architecture strategy and flow diagram while staying fully repo-local.",
+    "sketch_level": "core"
+  },
+  "schema_version": "1.0.0",
+  "strategy": {
+    "architecture_diagram": true,
+    "architecture_strategy": true,
+    "expanded_design_notes": false,
+    "external_research": false,
+    "net_new_surface": false,
+    "strategy_reason": "Two-stage migration (stabilize Semble MCP first, then retire the legacy vector/reranker stack across scripts and src/mcp_codebase) benefits from an explicit architecture strategy and flow diagram while staying fully repo-local."
+  },
+  "tasking": {
+    "hud_generation": "generative",
+    "mode": "generative",
+    "task_detail_source": "command_fill"
+  },
+  "triage": {
+    "duplicate": false,
+    "duplicate_matches": [],
+    "duplicate_reason": "Feature 050 registered Semble initially, but did not provide categorized MCP readiness diagnostics, keep read-only auto approval intact, or retire the legacy vector/reranker stack.",
+    "risk_level": "medium",
+    "tshirt_size": "l"
+  }
+}
