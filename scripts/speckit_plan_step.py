@@ -444,6 +444,7 @@ def _run_discovery(terms: list[str], env: dict[str, str]) -> list[dict[str, Any]
     """Run bounded internal discovery through read_code context lookups."""
 
     def lookup(term: str) -> dict[str, Any]:
+        """Run one bounded discovery lookup and summarize its result."""
         completed = _run_uv_command(
             ["uv", "run", "python", "scripts/read_code.py", "context", term],
             env=env,
