@@ -49,6 +49,8 @@ invoke the driver without a phase override and execute the next route. Continue
 until completion, the requested scope boundary, or a real gate requiring human input.
 Plan authoring remains generative in the current agent; `speckit_plan_step.finalize_plan`
 validates and persists the result without launching a nested runner.
+The plan finalizer prints a compact status and runtime result path; consumers read the
+complete result from that file, rather than parsing its stdout as the handoff payload.
 
 ## Mode Semantics
 
