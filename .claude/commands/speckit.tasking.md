@@ -107,7 +107,7 @@ Do not require per-task sections for seams, touched symbols, current behavior, t
 
 ### 7. Acceptance generation (estimate-owned)
 
-- `/speckit.estimate` scaffolds acceptance tests only after the stabilized, format-valid task graph exists.
+- `/speckit.estimate` scaffolds acceptance tests only after the stabilized, format-valid task graph exists, under `FEATURE_DIR/.speckit/acceptance-tests/`.
 
 ### 8. Event + reporting
 

@@ -321,12 +321,14 @@ def _ledger_feature_id(feature_dir: Path) -> str:
 
 
 def _generate_acceptance_tests(*, repo_root: Path, feature_dir: Path) -> dict[str, Any]:
-    """Generate acceptance test scaffolding from tasks.md."""
+    """Generate feature-local acceptance test scaffolding from tasks.md."""
     command = [
         sys.executable,
         str(DEFAULT_ACCEPTANCE),
         "--tasks-file",
         str(feature_dir / "tasks.md"),
+        "--output-dir",
+        str(feature_dir / ".speckit" / "acceptance-tests"),
     ]
     completed = _run_command(command, cwd=repo_root)
     if completed.returncode != 0:
