@@ -80,6 +80,36 @@ def test_command_agent_finalizer_completion_advances_once(command_workspace, cap
     assert following["direct_command"] == "/speckit.tasking"
 
 
+def test_tasking_completion_validates_tasks_and_advances(command_workspace, capsys) -> None:
+    """The tasking handoff validates its tasks artifact before recording completion."""
+    feature_dir, plan_file = command_workspace
+    _finalize_plan(plan_file, "run_123:plan")
+    assert pipeline_driver.main([
+        "--feature-id", "123", "--phase", "plan",
+        "--complete-command", "run_123:plan", "--json",
+    ]) == 0
+    capsys.readouterr()
+    tasks = feature_dir / "tasks.md"
+    tasks.write_text("# Tasks\n\n- [ ] T001 Implement the feature\n", encoding="utf-8")
+    result_dir = pipeline_driver.REPO_ROOT / ".speckit" / "runtime" / "tasking"
+    result_dir.mkdir(parents=True, exist_ok=True)
+    result = {
+        "schema_version": "1.0.0", "ok": True, "exit_code": 0,
+        "correlation_id": "run_123:tasking", "gate": None, "reasons": [],
+        "error_code": None, "next_phase": "implement", "debug_path": None,
+        "feature_dir": str(feature_dir), "tasks_artifact": str(tasks),
+        "pipeline_event_request": {"event": "tasking_completed", "fields": {"task_count": 1, "story_count": 1}},
+    }
+    (result_dir / "run_123:tasking.json").write_text(json.dumps(result), encoding="utf-8")
+    assert pipeline_driver.main([
+        "--feature-id", "123", "--phase", "tasking",
+        "--complete-command", "run_123:tasking", "--json",
+    ]) == 0
+    completed = json.loads(capsys.readouterr().out)["step_result"]
+    assert completed["artifact_validation"]["artifact_path"] == str(tasks)
+    assert completed["pipeline_event"] == "tasking_completed"
+
+
 @pytest.mark.parametrize("damage", ["missing", "malformed", "correlation", "feature", "artifact"])
 def test_command_agent_completion_rejects_invalid_results(
     command_workspace, capsys, damage: str
