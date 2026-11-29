@@ -21,10 +21,12 @@ Act as the canonical interface between approved plan design slices and implement
 
 ### 1. Setup + hard-block gate
 
-1. Run:
-   - `.specify/scripts/python/check_prerequisites.py --json`
-2. Resolve:
-   - `FEATURE_DIR`
+1. When a driver handoff identifies a feature, set `SPECIFY_FEATURE` to the full
+   feature directory name (for example, `062-benchmark-execution-analytics`),
+   then run `.specify/scripts/python/check_prerequisites.py --json`. Use the
+   current feature branch only when no feature was supplied.
+2. Resolve `FEATURE_DIR` from the result and verify it matches the supplied
+   feature before proceeding.
 3. Require:
    - `FEATURE_DIR/plan.md`
    - `FEATURE_DIR/spec.json`
