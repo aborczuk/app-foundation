@@ -1,0 +1,20 @@
+{
+  "command": [],
+  "correlation_id": "run_20261127T220801Z_060:plan",
+  "error_code": "handoff_runner_not_configured",
+  "initial": {
+    "exit_code": null,
+    "stderr": "",
+    "stdout": "",
+    "timed_out": false
+  },
+  "reason": "handoff_runner_not_configured",
+  "rerun": {
+    "exit_code": null,
+    "stderr": "",
+    "stdout": "",
+    "timed_out": false
+  },
+  "schema_version": "1.0.0",
+  "timestamp_utc": "2026-11-27T22:08:01.906891Z"
+}
