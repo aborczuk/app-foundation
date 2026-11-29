@@ -105,6 +105,7 @@ commands:
     description: Triage a spec, choose proportional research/plan/design depth, and produce one combined plan artifact
     driver:
       mode: generative
+      execution_owner: command_agent
       timeout_seconds: 300
       canonical_trigger: speckit.run
     scripts:

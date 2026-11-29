@@ -17,9 +17,10 @@ Examples:
 1. Resolve feature scope and the current allowed phase from ledger-authoritative state.
 2. Evaluate deterministic gates for the requested phase before any mutation.
 3. Execute phase routing through the pipeline driver contract only.
-4. For runner-owned generative routes, require runner-adapter execution; for command-agent-owned routes, return the direct command handoff and let that command execute its generative work.
+4. For runner-owned generative routes, require runner-adapter execution. For command-agent-owned routes, execute the returned direct command workflow in the current agent with its feature ID, phase, and correlation ID. Treat `direct_command_required` as a handoff to execute, not a terminal failure.
 5. Validate artifacts and contracts before any completion event append.
 6. Emit success event and next-step handoff only after validation succeeds.
+7. After the command's finalize helper writes its runtime result, call the driver with `--feature-id <feature_id> --phase <phase> --complete-command <correlation_id> --json`. This reuses the driver's artifact validation and event append path. After success, call the driver without a phase override and continue until completion or an actual gate requires human input.
 
 ## Guidance
 

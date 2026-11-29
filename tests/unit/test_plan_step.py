@@ -193,6 +193,7 @@ def test_run_discovery_uses_semantic_context_lookup(monkeypatch) -> None:
     calls: list[tuple[tuple[str, ...], dict[str, str]]] = []
 
     def fake_run_uv_command(args: list[str], *, env: dict[str, str], **_: object):
+        """Capture discovery invocation and return a successful candidate."""
         calls.append((tuple(args), env))
 
         class Result:
@@ -358,6 +359,26 @@ def test_finalize_duplicate_requests_duplicate_marked(monkeypatch, tmp_path: Pat
     assert result["plan_artifact"] == str(plan_file)
     assert result["spec_artifact"] == str(feature_dir / "spec.json")
     assert (feature_dir / "spec.json").is_file()
+
+
+def test_finalize_cli_emits_compact_status_and_driver_reads_file(monkeypatch, tmp_path: Path, capsys) -> None:
+    """Finalization keeps the complete handoff on disk and stdout compact."""
+    import scripts.pipeline_driver as driver
+
+    feature_dir, plan_file = _write_feature(tmp_path)
+    _write_contract(plan_file, duplicate=True)
+    plan_file.write_text(plan_file.read_text(encoding="utf-8") + "## Plan Completion Summary\n\nDuplicate.\n", encoding="utf-8")
+    monkeypatch.setattr(plan_step, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(driver, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(plan_step, "_resolve_feature_paths", lambda feature_id: (feature_dir, feature_dir / "spec.md", plan_file))
+    monkeypatch.setattr(driver, "_resolve_feature_dir", lambda feature_id: feature_dir)
+
+    assert plan_step.main(["finalize", "--feature-id", "123", "--correlation-id", "run-123:plan"]) == 0
+    status = json.loads(capsys.readouterr().out)
+    assert set(status) == {"ok", "exit_code", "correlation_id", "next_phase", "debug_path"}
+    loaded = driver.load_command_agent_completion(feature_id="123", phase="plan", correlation_id="run-123:plan")
+    assert loaded["pipeline_event_request"]["event"] == "duplicate_marked"
+    assert Path(status["debug_path"]).is_file()
 
 
 def test_finalize_nonduplicate_requires_design_slice_and_requests_plan_approved(
