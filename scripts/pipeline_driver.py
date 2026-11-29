@@ -249,6 +249,37 @@ def load_generated_step_result(*, phase: str, correlation_id: str) -> dict[str, 
     return payload if isinstance(payload, dict) else None
 
 
+def load_command_agent_completion(
+    *, feature_id: str, phase: str, correlation_id: str
+) -> dict[str, Any]:
+    """Load a finalized envelope bound to this feature and original dispatch."""
+    payload = load_generated_step_result(phase=phase, correlation_id=correlation_id)
+    result_path = REPO_ROOT / ".speckit" / "runtime" / phase / f"{correlation_id}.json"
+    try:
+        if payload is None:
+            raise ValueError("finalized command result is missing or unreadable")
+        parse_step_result(payload)
+        if payload["correlation_id"] != correlation_id:
+            raise ValueError("finalized command correlation ID does not match dispatch")
+        feature_dir = _resolve_feature_dir(feature_id)
+        if feature_dir is None or payload.get("feature_dir") != str(feature_dir):
+            raise ValueError("finalized command feature directory does not match dispatch")
+    except ValueError as exc:
+        return {
+            "schema_version": "1.0.0",
+            "ok": False,
+            "exit_code": 1,
+            "correlation_id": correlation_id,
+            "gate": "artifact_validation",
+            "reasons": ["artifact_unreadable" if result_path.exists() else "artifact_not_created"],
+            "error_code": None,
+            "next_phase": phase,
+            "debug_path": str(result_path),
+            "validation_error": str(exc),
+        }
+    return payload
+
+
 def _next_routing_skip_event(phase_state: Mapping[str, Any]) -> dict[str, Any] | None:
     """Return no synthetic skip events for the combined plan-first pipeline."""
     _ = phase_state
@@ -725,6 +756,7 @@ def _runtime_failure_result(
     timed_out: bool,
     debug_path: str | None = None,
 ) -> dict[str, Any]:
+    """Build a canonical error envelope with captured process diagnostics."""
     return {
         "schema_version": "1.0.0",
         "ok": False,
@@ -750,6 +782,7 @@ def _execute_command(
     env: Mapping[str, str],
     input_payload: str | None,
 ) -> dict[str, Any]:
+    """Execute a child process and capture output within the timeout."""
     process = subprocess.Popen(
         list(command),
         cwd=str(cwd) if cwd is not None else None,
@@ -780,6 +813,7 @@ def _execute_command(
 
 
 def _runtime_sidecar_path(correlation_id: str, sidecar_dir: str | Path) -> Path:
+    """Create the diagnostic directory and return a safe sidecar filename."""
     safe_name = re.sub(r"[^A-Za-z0-9_.-]+", "_", correlation_id).strip("_")
     if not safe_name:
         safe_name = "runtime_failure"
@@ -1024,6 +1058,7 @@ def _collect_generated_artifact_metadata(
     *,
     completion_marker: str | None = None,
 ) -> dict[str, Any]:
+    """Collect existence and size metadata for one generated artifact."""
     artifact = Path(artifact_path)
     metadata: dict[str, Any] = {
         "path": str(artifact),
@@ -1505,6 +1540,7 @@ def _run_specify_bootstrap_step(
 
 
 def _build_parser() -> argparse.ArgumentParser:
+    """Define dispatch and command-completion CLI arguments."""
     parser = argparse.ArgumentParser(description="Run deterministic pipeline steps")
     parser.add_argument(
         "feature_request",
@@ -1547,6 +1583,11 @@ def _build_parser() -> argparse.ArgumentParser:
         "--handoff-runner",
         default=None,
         help="Optional command used to execute generative handoff payloads (stdin JSON).",
+    )
+    parser.add_argument(
+        "--complete-command",
+        default=None,
+        help="Consume the finalized command-agent runtime result for this correlation ID.",
     )
     return parser
 
@@ -1613,8 +1654,9 @@ def validate_coverage_for_migration(
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Orchestrate deterministic pipeline driver for feature phase execution."""
-    args = _build_parser().parse_args(argv)
+    """Dispatch a phase or validate a finalized command-agent result before advancing."""
+    parser = _build_parser()
+    args = parser.parse_args(argv)
     requested_feature_id, bootstrap_description = _split_feature_request(
         str(args.feature_id),
         str(args.feature_request),
@@ -1622,6 +1664,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not str(args.feature_id).strip() and requested_feature_id:
         args.feature_id = requested_feature_id
     requested_phase = args.phase.strip() if isinstance(args.phase, str) and args.phase.strip() else None
+    if args.complete_command:
+        if not requested_feature_id or not requested_phase or args.dry_run:
+            parser.error("--complete-command requires an existing feature and explicit phase without --dry-run")
+        if not re.fullmatch(r"[A-Za-z0-9_.:-]+", args.complete_command):
+            parser.error("--complete-command must be a correlation ID, not a path")
     if not requested_feature_id and not bootstrap_description:
         correlation_id = build_correlation_id("invalid_feature", "invalid_input")
         step_result = {
@@ -1817,6 +1864,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     effective_phase = runnable_phase if requested_phase is None else requested_phase
     correlation_id = build_correlation_id(resolved_feature_id, effective_phase)
+    if args.complete_command:
+        correlation_id = args.complete_command
 
     if (
         requested_phase is not None
@@ -1897,6 +1946,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     # 4. Resolve step mapping from manifest
     mapping = resolve_step_mapping(effective_phase, correlation_id=correlation_id)
     mapping_type = mapping.get("type")
+    if args.complete_command and (
+        mapping_type != "generative"
+        or mapping.get("route", {}).get("execution_owner") != "command_agent"
+    ):
+        parser.error("--complete-command requires a command-agent-owned generative route")
 
     approval_breakpoint_config: dict[str, Any] | None = None
     if effective_phase == "implement" and mapping_type in {"deterministic", "generative"}:
@@ -2002,12 +2056,19 @@ def main(argv: Sequence[str] | None = None) -> int:
             correlation_id=correlation_id,
         )
         if execution_owner == "command_agent":
-            step_result = _block_command_agent_owned_route(
-                command_id=str(mapping.get("command_id") or ""),
-                feature_id=resolved_feature_id,
-                phase=effective_phase,
-                correlation_id=correlation_id,
-            )
+            if args.complete_command:
+                step_result = load_command_agent_completion(
+                    feature_id=resolved_feature_id,
+                    phase=effective_phase,
+                    correlation_id=correlation_id,
+                )
+            else:
+                step_result = _block_command_agent_owned_route(
+                    command_id=str(mapping.get("command_id") or ""),
+                    feature_id=resolved_feature_id,
+                    phase=effective_phase,
+                    correlation_id=correlation_id,
+                )
         else:
             step_result = run_generative_handoff(
                 handoff,

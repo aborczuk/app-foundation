@@ -28,9 +28,27 @@ The command system is mixed-mode: deterministic orchestration and validation rem
   - `deterministic`: `speckit.implement`, `speckit.run`, `speckit.specify`
   - `generative`: `speckit.estimate`, `speckit.plan`, `speckit.planreview`, `speckit.solution`, `speckit.tasking`
   - `legacy`: remaining commands without a migrated route
-- `speckit.estimate` is `execution_owner: command_agent`; the driver returns `/speckit.estimate` instead of invoking a handoff runner.
+- `speckit.plan`, `speckit.tasking`, and `speckit.estimate` use `execution_owner: command_agent`; the driver returns the direct command for the calling agent to execute.
 
 The command cutover is therefore intentionally mixed: deterministic gates still run through the driver, while command-agent-owned generative work executes in its command skill.
+
+The `speckit-run` skill owns the continuation loop. A `direct_command_required`
+result transfers execution to the current agent using the returned feature and
+correlation ID. The command's finalize helper writes its runtime envelope under
+`.speckit/runtime/<phase>/<correlation_id>.json`. Submit that result with:
+
+```text
+uv run --no-sync python scripts/pipeline_driver.py --feature-id <feature_id> --phase <phase> --complete-command <correlation_id> --json
+```
+
+`pipeline_driver.main` calls `load_command_agent_completion` to check the envelope,
+correlation ID, and feature directory, then reuses `validate_generated_artifact`
+and `append_requested_pipeline_event`. Missing or invalid results stop progression;
+repeated completion submissions reuse the existing ledger event. After success,
+invoke the driver without a phase override and execute the next route. Continue
+until completion, the requested scope boundary, or a real gate requiring human input.
+Plan authoring remains generative in the current agent; `speckit_plan_step.finalize_plan`
+validates and persists the result without launching a nested runner.
 
 ## Mode Semantics
 
