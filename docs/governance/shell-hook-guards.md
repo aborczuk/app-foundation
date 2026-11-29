@@ -131,7 +131,7 @@ It blocks branch-guarded edits until:
 
 Direct edit payloads now inspect the target paths first:
 
-- `specs/**/*.md` is exempt so spec scaffolds can be created before a feature branch exists
+- `specs/**` is exempt so feature artifacts can be created, updated, or removed before a feature branch exists
 - `docs/governance/**/*.md` is exempt for governance-document maintenance
 - other direct edits stay behind the feature-branch guard
 
