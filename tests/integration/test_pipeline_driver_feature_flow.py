@@ -15,6 +15,7 @@ from tests.support import assert_step_result_envelope
 
 
 def _load_script_module(module_name: str, script_name: str):
+    """Load a repository script module for driver flow tests."""
     existing = sys.modules.get(module_name)
     if existing is not None:
         return existing
@@ -39,6 +40,7 @@ pipeline_driver_contracts = _load_script_module(
 
 
 def _write_step_script(path: Path, *, payload: dict[str, object], exit_code: int = 0) -> None:
+    """Write a child script that emits the requested result envelope."""
     path.parent.mkdir(parents=True, exist_ok=True)
     payload_json = json.dumps(payload, sort_keys=True)
     path.write_text(
@@ -64,6 +66,7 @@ def _write_manifest_route(
     timeout_seconds: int = 5,
     emit_event: str,
 ) -> None:
+    """Write one deterministic route and its completion event."""
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
     manifest_path.write_text(
         "\n".join(
@@ -165,6 +168,7 @@ def build_feature_workspace(
 
 
 def test_deterministic_route_success(driver_flow_harness) -> None:
+    """Verify a successful script result passes through the driver."""
     correlation_id = pipeline_driver.build_correlation_id(
         "019",
         "speckit.plan",
@@ -200,6 +204,7 @@ def test_deterministic_route_success(driver_flow_harness) -> None:
 
 
 def test_deterministic_route_blocked(driver_flow_harness) -> None:
+    """Verify a blocked script result preserves its gate contract."""
     correlation_id = pipeline_driver.build_correlation_id(
         "019",
         "speckit.planreview",
@@ -245,6 +250,7 @@ def test_deterministic_route_blocked(driver_flow_harness) -> None:
 
 
 def test_deterministic_route_error_envelope(driver_flow_harness) -> None:
+    """Verify a runtime error preserves its diagnostic envelope."""
     correlation_id = pipeline_driver.build_correlation_id(
         "019",
         "speckit.planerror",
@@ -290,6 +296,7 @@ def test_deterministic_route_error_envelope(driver_flow_harness) -> None:
 
 
 def test_generative_route_blocks_without_completion_append(driver_flow_harness, monkeypatch) -> None:
+    """Reject invalid generated artifacts before appending completion."""
     feature_artifact = driver_flow_harness.feature_dir / "plan.md"
     feature_artifact.write_text("# Plan\n## Summary\nGenerated content\n", encoding="utf-8")
 
@@ -353,6 +360,7 @@ def test_generative_route_blocks_without_completion_append(driver_flow_harness, 
     )
 
     def _fake_append_pipeline_success_event(**kwargs):
+        """Track whether the driver attempts to append a success event."""
         append_called["value"] = True
         return {"ok": True, "appended": True, "event": "plan_started"}
 
@@ -369,10 +377,19 @@ def test_generative_route_blocks_without_completion_append(driver_flow_harness, 
     assert append_called["value"] is False
 
 
-def test_generative_route_advances_from_backlog_registered_to_plan(
+def test_runner_owned_generative_route_advances_from_backlog_registered_to_plan(
     tmp_path: Path, monkeypatch, capsys
 ) -> None:
-    """After backlog_registered, the driver should route directly to plan and append plan_approved."""
+    """An explicitly runner-owned route can still generate and approve a plan."""
+    resolve_mapping = pipeline_driver.resolve_step_mapping
+
+    def runner_owned_mapping(*args, **kwargs):
+        """Select the runner-owned configuration under test instead of live Plan ownership."""
+        mapping = resolve_mapping(*args, **kwargs)
+        mapping["route"] = {**mapping.get("route", {}), "execution_owner": "handoff_runner"}
+        return mapping
+
+    monkeypatch.setattr(pipeline_driver, "resolve_step_mapping", runner_owned_mapping)
     _write_skip_routing_spec(tmp_path, research_route="skip", plan_profile="core")
     ledger_path = tmp_path / ".speckit" / "pipeline-ledger.jsonl"
     _write_jsonl_ledger(
@@ -562,6 +579,7 @@ def test_generative_route_blocks_on_parse_failure_without_completion_append(
     )
 
     def _fake_validate_generated_artifact(*args, **kwargs):
+        """Track whether artifact validation is reached after runner failure."""
         validate_called["value"] = True
         return {
             "schema_version": "1.0.0",
@@ -582,6 +600,7 @@ def test_generative_route_blocks_on_parse_failure_without_completion_append(
     )
 
     def _fake_append_pipeline_success_event(**kwargs):
+        """Track whether the driver attempts to append a success event."""
         append_called["value"] = True
         return {"ok": True, "appended": True, "event": "plan_started"}
 
@@ -943,6 +962,7 @@ def test_implement_completion_emits_once(monkeypatch, tmp_path: Path) -> None:
     real_append = pipeline_driver.append_pipeline_success_event
 
     def _fake_execute_command(command, **kwargs):  # noqa: ANN001
+        """Simulate ledger append execution and record child commands."""
         command_log.append(tuple(str(part) for part in command))
         if any(str(part).endswith("pipeline_ledger.py") for part in command) and "append" in command:
             ledger_path.write_text(
@@ -970,6 +990,7 @@ def test_implement_completion_emits_once(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setattr(pipeline_driver, "_execute_command", _fake_execute_command)
 
     def _append_once(*, feature_id, phase, command_id, **kwargs):
+        """Append through the real helper using the isolated test ledger."""
         call_kwargs = dict(kwargs)
         call_kwargs.pop("ledger_path", None)
         result = real_append(
@@ -1060,6 +1081,7 @@ def test_legacy_direct_phase_redirect_or_blocked(monkeypatch, capsys) -> None:
 
 
 def test_resolve_phase_state_skeleton(driver_flow_harness) -> None:
+    """Resolve the initial phase for a feature without ledger history."""
     state = driver_flow_harness.resolve(feature_id="999", phase_hint="specify")
     assert state["feature_id"] == "999"
     assert state["phase"] == "specify"
@@ -1067,6 +1089,7 @@ def test_resolve_phase_state_skeleton(driver_flow_harness) -> None:
 
 
 def test_reconcile_and_retry_guards(driver_flow_harness) -> None:
+    """Detect missing artifacts after ledger phase completion."""
     driver_flow_harness.seed_ledger(
         [
             driver_flow_harness.make_event("backlog_registered", "2026-04-10T00:00:00Z"),
