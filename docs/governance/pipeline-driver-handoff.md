@@ -51,6 +51,7 @@ Plan authoring remains generative in the current agent; `speckit_plan_step.final
 validates and persists the result without launching a nested runner.
 The plan finalizer prints a compact status and runtime result path; consumers read the
 complete result from that file, rather than parsing its stdout as the handoff payload.
+Tasking completion validates the feature's `tasks.md` before appending its event.
 
 ## Mode Semantics
 

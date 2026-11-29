@@ -190,11 +190,16 @@ def _prepare_generative_handoff(
 ) -> dict[str, Any]:
     """Populate known artifact paths for command-doc driven generative phases."""
     prepared = dict(handoff)
-    if command_id != "speckit.plan":
+    if command_id not in {"speckit.plan", "speckit.tasking"}:
         return prepared
 
     feature_dir = _resolve_feature_dir(feature_id)
     if feature_dir is None:
+        return prepared
+
+    if command_id == "speckit.tasking":
+        prepared["output_template_path"] = str(feature_dir / "tasks.md")
+        prepared["correlation_id"] = correlation_id
         return prepared
 
     required_inputs = [

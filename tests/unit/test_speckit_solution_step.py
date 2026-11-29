@@ -27,11 +27,32 @@ speckit_solution_step = _load_script_module("speckit_solution_step", "speckit_so
 speckit_tasking_step = _load_script_module("speckit_tasking_step", "speckit_tasking_step.py")
 
 
+def test_acceptance_scaffolds_are_isolated_by_feature(tmp_path: Path) -> None:
+    """Generate distinct story scaffolds without overwriting existing tests."""
+    shared = tmp_path / ".speckit" / "acceptance-tests" / "story-1.py"
+    shared.parent.mkdir(parents=True)
+    shared.write_text("existing shared test")
+    features = [tmp_path / "specs" / "001-first", tmp_path / "specs" / "002-second"]
+    for feature in features:
+        feature.mkdir(parents=True)
+        (feature / "tasks.md").write_text(
+            f"## Phase 1: User Story 1 - {feature.name} (Priority: P1)\n\n"
+            "**Independent Test**: Verify the feature.\n"
+        )
+        speckit_solution_step._generate_acceptance_tests(repo_root=tmp_path, feature_dir=feature)
+
+    for feature in features:
+        scaffold = feature / ".speckit" / "acceptance-tests" / "story-1.py"
+        assert feature.name in scaffold.read_text()
+    assert shared.read_text() == "existing shared test"
+
+
 def test_tasking_step_defaults_to_tasking_phase(monkeypatch) -> None:
     """The canonical wrapper must request tasking completion, not solution approval."""
     seen: dict[str, object] = {}
 
     def fake_legacy_main(args: list[str]) -> int:
+        """Capture arguments passed to the legacy entrypoint."""
         seen["args"] = args
         return 0
 
@@ -292,6 +313,7 @@ def test_run_tasking_stabilization_uses_validation_only_chain(
         stderr = ""
 
     def fake_run_command(command, *, cwd, input_payload=None):
+        """Capture the stabilization command and verify its invocation."""
         captured_command[:] = command
         assert cwd == repo_root
         assert input_payload is None
