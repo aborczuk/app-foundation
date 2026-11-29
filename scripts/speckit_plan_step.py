@@ -1078,6 +1078,8 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(failure, sort_keys=True))
         return 2
 
+    if args.command == "finalize":
+        result = {key: result[key] for key in ("ok", "exit_code", "correlation_id", "next_phase", "debug_path")}
     print(json.dumps(result, sort_keys=True))
     return 0
 
