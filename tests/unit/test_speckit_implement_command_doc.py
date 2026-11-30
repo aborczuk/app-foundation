@@ -16,7 +16,9 @@ def test_speckit_implement_doc_requires_root_plus_persistent_qa_subagent() -> No
     assert 'fork_turns: "none"' in doc_text
     assert "The root agent is both implementer and orchestrator." in doc_text
     assert "Spawn exactly one persistent subagent" in doc_text
-    assert "implement the next task from `tasks.md`" in doc_text
+    assert "Implement the returned `story_tasks` in order" in doc_text
+    assert "scripts/speckit_story_closeout.py review" in doc_text
+    assert "scripts/speckit_story_closeout.py close" in doc_text
     assert "The QA subagent may use `.claude/commands/speckit.qa.md` as its standing review contract" in doc_text
     assert "scripts/speckit_offline_qa_handoff.py" in doc_text
     assert "scripts/speckit_closeout_task.py" in doc_text

@@ -10,15 +10,18 @@ import re
 import shlex
 import subprocess
 import sys
+import tempfile
 import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from itertools import groupby
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 import speckit_closeout_task
 import speckit_implement_docs
 import speckit_offline_qa_handoff
+import speckit_story_closeout
 import task_ledger
 from bootstrap_session import bootstrap_session
 
@@ -87,6 +90,7 @@ def _run_command(
     cwd: Path,
     timeout_seconds: int,
     input_payload: str | None = None,
+    env: Mapping[str, str] | None = None,
 ) -> CommandResult:
     """Execute a subprocess command and capture deterministic routing metadata."""
     proc_input = input_payload if input_payload is None else str(input_payload)
@@ -99,6 +103,7 @@ def _run_command(
             text=True,
             timeout=timeout_seconds,
             input=proc_input,
+            env=env,
         )
         return CommandResult(
             exit_code=int(completed.returncode),
@@ -213,6 +218,9 @@ def _build_handoff_input(
     }
     if qa_feedback is not None:
         payload["qa_feedback"] = dict(qa_feedback)
+    if task_context.get("story_tasks"):
+        payload["story_id"] = task_context["story_id"]
+        payload["story_tasks"] = task_context["story_tasks"]
     return payload
 
 
@@ -246,11 +254,15 @@ def _run_handoff_round(
         retry_index=retry_index,
         qa_feedback=qa_feedback,
     )
+    handoff_env = {}
+    if session_home := task_context.get("codex_session_home"):
+        handoff_env["env"] = {**os.environ, "SPECKIT_IMPLEMENT_CODEX_HOME": str(session_home)}
     handoff_run = _run_command(
         handoff_cmd,
         cwd=repo_root,
         timeout_seconds=timeout_seconds,
         input_payload=json.dumps(handoff_input, sort_keys=True),
+        **handoff_env,
     )
     return handoff_run, handoff_input
 
@@ -318,8 +330,8 @@ def _select_next_registered_task(
     feature_id: str,
     actor: str,
     correlation_id: str,
-) -> dict[str, Any]:
-    """Select the next registered task and start or resume it."""
+) -> dict[str, Any] | None:
+    """Reserve the next eligible story or standalone task, or return a closed queue."""
     ledger_path = _task_ledger_path(repo_root)
     tasks_file = feature_dir / "tasks.md"
     if not tasks_file.exists():
@@ -330,6 +342,11 @@ def _select_next_registered_task(
         raise ValueError("task_registration_required")
 
     task_definitions = task_ledger.parse_task_definitions(tasks_file)
+    if task_definitions and all(
+        feature_state.tasks.get(definition.task_id, task_ledger.TaskState()).closed
+        for definition in task_definitions
+    ):
+        return None
     next_task_id: str | None = None
     task_state: task_ledger.TaskState | None = None
     task_action: str | None = None
@@ -370,7 +387,39 @@ def _select_next_registered_task(
             raise ValueError(f"task_owned_by_other_actor:{blocked_owner_actor}")
         raise ValueError("no_registered_open_tasks")
 
-    if task_action == "started":
+    story_tasks = []
+    story_id = None
+    for candidate_story, members in groupby(task_definitions, key=lambda item: item.story_id):
+        member_ids = [item.task_id for item in members]
+        if candidate_story is None or next_task_id not in member_ids:
+            continue
+        story_id = candidate_story
+        scope = f"story-review:US{story_id}:{member_ids[0]}"
+        if task_state.started and task_state.story_scope != scope:
+            story_id = None
+            break
+        preceding_ids = [item.task_id for item in task_definitions]
+        preceding_ids = preceding_ids[:preceding_ids.index(member_ids[0])]
+        if any(not feature_state.tasks.get(prior, task_ledger.TaskState()).closed for prior in preceding_ids):
+            raise ValueError("story_prior_tasks_open")
+        for member_id in member_ids:
+            member_state = feature_state.tasks.get(member_id)
+            if member_state is None or not member_state.registered:
+                raise ValueError(f"story_task_not_registered:{member_id}")
+            if member_state.closed:
+                continue
+            if member_state.started and (member_state.owner_actor != actor or member_state.story_scope != scope):
+                raise ValueError(f"story_task_owned_elsewhere:{member_id}")
+            story_tasks.append(member_id)
+        for member_id in story_tasks:
+            if not feature_state.tasks[member_id].started:
+                task_ledger.append_task_started_event(
+                    ledger_path, feature_id, member_id, actor=actor, details=scope,
+                )
+        task_state = task_ledger.feature_state_for(ledger_path, feature_id).tasks[next_task_id]
+        break
+
+    if task_action == "started" and not story_tasks:
         task_ledger.assert_can_start_task(
             ledger_path,
             tasks_file,
@@ -403,6 +452,8 @@ def _select_next_registered_task(
         "task_closed": bool(task_state.closed),
         "task_owner_actor": task_state.owner_actor or actor,
         "task_parallel": task_parallel,
+        "story_id": story_id,
+        "story_tasks": story_tasks,
     }
 
 
@@ -641,6 +692,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         }
 
     feature_dir: Path | None = None
+    codex_session_home: tempfile.TemporaryDirectory[str] | None = None
     try:
         resolve_stage = _start_stage("resolve_feature_dir")
         stages.append(resolve_stage)
@@ -747,8 +799,49 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 1
         _finish_stage(branch_stage, status="pass", details=branch_details)
 
+        def run_task_gate() -> tuple[dict[str, Any], CommandResult, dict[str, Any]]:
+            """Run the shared gate for both normal continuation and closeout retries."""
+            stage = _start_stage("task_gate")
+            stages.append(stage)
+            command = [
+                sys.executable,
+                str((repo_root / "scripts" / "speckit_implement_gate.py").resolve()),
+                "task-gate",
+                "--feature-dir",
+                str(feature_dir),
+                "--json",
+            ]
+            result = _run_command(command, cwd=repo_root, timeout_seconds=timeout_seconds)
+            return stage, result, {} if result.timed_out else _parse_json_payload(result.stdout)
+
+        if "speckit_codex_handoff_runner.py" in handoff_runner:
+            codex_session_home = tempfile.TemporaryDirectory(prefix="speckit-implement-codex-")
         session_warm = False
+        feature_id = str(args.feature_id).strip()
+        story_result_path: Path | None = None
         while True:
+            story_sync_stage = _start_stage("story_sync")
+            try:
+                story_closeout = speckit_story_closeout.finish_story(
+                    repo_root, feature_dir, feature_id=feature_id, actor=actor_name,
+                    result_path=story_result_path, timeout_seconds=timeout_seconds,
+                )
+            except (ValueError, OSError, subprocess.SubprocessError) as exc:
+                stages.append(story_sync_stage)
+                _finish_stage(story_sync_stage, status="blocked", details={"reason": str(exc)})
+                debug_path = _write_debug_payload(
+                    repo_root=repo_root, correlation_id=correlation_id,
+                    payload={**debug_stub, "result": {"blocked_stage": "story_sync", "reason": str(exc)}},
+                )
+                print(json.dumps(_build_envelope(
+                    correlation_id=correlation_id, exit_code=1, gate=IMPLEMENT_GATE,
+                    reasons=["story_sync_failed"], next_phase=None, debug_path=debug_path,
+                ), sort_keys=True))
+                return 1
+            if story_closeout is not None:
+                stages.append(story_sync_stage)
+                _finish_stage(story_sync_stage, status="pass", details=story_closeout)
+                story_result_path = None
             task_queue_stage = _start_stage("task_queue", details={"actor": actor_name, "feature_branch": feature_dir.name})
             stages.append(task_queue_stage)
             try:
@@ -797,6 +890,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                 )
                 print(json.dumps(envelope, sort_keys=True))
                 return 1
+            if task_context is None:
+                _finish_stage(task_queue_stage, status="pass", details={"status": "all_tasks_closed"})
+                task_gate_stage, task_gate_run, task_gate_payload = run_task_gate()
+                break
+            if codex_session_home is not None:
+                task_context["codex_session_home"] = codex_session_home.name
             _finish_stage(task_queue_stage, status="pass", details=task_context)
     
             retry_index = 0
@@ -972,11 +1071,15 @@ def main(argv: Sequence[str] | None = None) -> int:
                 )
                 stages.append(offline_qa_stage)
                 try:
-                    qa_payload = _run_offline_qa_handoff(
-                        feature_id=str(args.feature_id).strip(),
-                        task_id=task_id,
-                        attempt=task_attempt,
-                    )
+                    if task_context.get("story_tasks"):
+                        qa_payload = speckit_story_closeout.review_story(
+                            repo_root, feature_dir, feature_id=feature_id, actor=actor_name,
+                            story_id=int(task_context["story_id"]), attempt=task_attempt,
+                        )
+                    else:
+                        qa_payload = _run_offline_qa_handoff(
+                            feature_id=feature_id, task_id=task_id, attempt=task_attempt,
+                        )
                 except ValueError as exc:
                     reason = str(exc) or "offline_qa_handoff_failed"
                     _finish_stage(offline_qa_stage, status="blocked", details={"reason": reason})
@@ -1103,6 +1206,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                 retry_index += 1
                 continue
 
+            if task_context.get("story_tasks"):
+                story_result_path = qa_result_path
+                continue
+
             commit_stage = _start_stage(
                 f"commit_resolution_round_{retry_index + 1}",
                 details={
@@ -1222,87 +1329,46 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print(json.dumps(envelope, sort_keys=True))
                 return 1
             _finish_stage(docs_stage, status="pass", details=docs_payload)
-    
-            task_gate_stage = _start_stage("task_gate")
-            stages.append(task_gate_stage)
-            task_gate_cmd = [
-                sys.executable,
-                str((repo_root / "scripts" / "speckit_implement_gate.py").resolve()),
-                "task-gate",
-                "--feature-dir",
-                str(feature_dir),
-                "--json",
-            ]
-            task_gate_run = _run_command(task_gate_cmd, cwd=repo_root, timeout_seconds=timeout_seconds)
-            task_gate_details: dict[str, Any] = {
-                "command": task_gate_run.command,
-                "exit_code": task_gate_run.exit_code,
-                "timed_out": task_gate_run.timed_out,
-                "stdout_tail": _tail_lines(task_gate_run.stdout),
-                "stderr_tail": _tail_lines(task_gate_run.stderr),
-            }
-            if task_gate_run.timed_out:
-                _finish_stage(task_gate_stage, status="error", details=task_gate_details)
-                debug_path = _write_debug_payload(
-                    repo_root=repo_root,
-                    correlation_id=correlation_id,
-                    payload={**debug_stub, "result": {"error_stage": "task_gate", "error_code": "task_gate_timeout"}},
-                )
-                envelope = _build_envelope(
-                    correlation_id=correlation_id,
-                    exit_code=2,
-                    error_code="task_gate_timeout",
-                    debug_path=debug_path,
-                )
-                print(json.dumps(envelope, sort_keys=True))
-                return 2
-    
-            task_gate_payload = _parse_json_payload(task_gate_run.stdout)
-            task_gate_details["report"] = task_gate_payload
-            if task_gate_run.exit_code != 0 or not bool(task_gate_payload.get("ok")):
-                _finish_stage(task_gate_stage, status="blocked", details=task_gate_details)
-                debug_path = _write_debug_payload(
-                    repo_root=repo_root,
-                    correlation_id=correlation_id,
-                    payload={**debug_stub, "result": {"blocked_stage": "task_gate", "gate_report": task_gate_payload}},
-                )
-                envelope = _build_envelope(
-                    correlation_id=correlation_id,
-                    exit_code=1,
-                    gate=IMPLEMENT_GATE,
-                    reasons=["task_gate_failed"],
-                    next_phase=None,
-                    debug_path=debug_path,
-                )
-                print(json.dumps(envelope, sort_keys=True))
-                return 1
+            task_gate_stage, task_gate_run, task_gate_payload = run_task_gate()
+            if not (task_gate_run.exit_code == 0 and task_gate_payload.get("ok")
+                    and task_gate_payload.get("continuation_task_id")):
+                break
+            _finish_stage(task_gate_stage, status="pass", details={"report": task_gate_payload})
+            session_warm = True
+        task_gate_details = {
+            "command": task_gate_run.command,
+            "exit_code": task_gate_run.exit_code,
+            "timed_out": task_gate_run.timed_out,
+            "report": task_gate_payload,
+            "stderr_tail": _tail_lines(task_gate_run.stderr),
+        }
+        if task_gate_run.timed_out:
+            _finish_stage(task_gate_stage, status="error", details=task_gate_details)
+            exit_code = 2
+        elif (task_gate_run.exit_code != 0 or not task_gate_payload.get("ok")
+              or task_gate_payload.get("continuation_task_id")):
+            _finish_stage(task_gate_stage, status="blocked", details=task_gate_details)
+            exit_code = 1
+        else:
             _finish_stage(task_gate_stage, status="pass", details=task_gate_details)
-            if task_gate_payload.get("continuation_task_id"):
-                session_warm = True
-                continue
-    
-            debug_path = _write_debug_payload(
-                repo_root=repo_root,
-                correlation_id=correlation_id,
-                payload={
-                    **debug_stub,
-                    "result": {
-                        "status": "success",
-                        "task_id": task_id,
-                        "task_attempt": task_attempt,
-                        "commit_sha": commit_sha,
-                        "qa_run_id": qa_run_id,
-                    },
-                },
-            )
-            envelope = _build_envelope(
-                correlation_id=correlation_id,
-                exit_code=0,
-                next_phase=str(args.next_phase),
-                debug_path=debug_path,
-            )
-            print(json.dumps(envelope, sort_keys=True))
-            return 0
+            exit_code = 0
+
+        debug_path = _write_debug_payload(
+            repo_root=repo_root,
+            correlation_id=correlation_id,
+            payload={**debug_stub, "result": {"status": task_gate_stage["status"], "gate_report": task_gate_payload}},
+        )
+        envelope = _build_envelope(
+            correlation_id=correlation_id,
+            exit_code=exit_code,
+            gate=IMPLEMENT_GATE if exit_code == 1 else None,
+            reasons=(task_gate_payload.get("reasons") or ["task_gate_failed"]) if exit_code == 1 else None,
+            error_code="task_gate_timeout" if exit_code == 2 else None,
+            next_phase=str(args.next_phase) if exit_code == 0 else None,
+            debug_path=debug_path,
+        )
+        print(json.dumps(envelope, sort_keys=True))
+        return exit_code
 
     except Exception as exc:  # pragma: no cover - defensive envelope fallback
         fallback_path = _write_debug_payload(
@@ -1325,6 +1391,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         print(json.dumps(envelope, sort_keys=True))
         return 2
+    finally:
+        if codex_session_home is not None:
+            codex_session_home.cleanup()
 
 
 if __name__ == "__main__":

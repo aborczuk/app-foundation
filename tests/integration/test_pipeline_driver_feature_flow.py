@@ -6,12 +6,104 @@ import importlib.util
 import json
 import os
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
 from tests.support import assert_step_result_envelope
+
+
+def test_story_qa_closes_two_tasks_and_retries_push_without_recommitting(tmp_path: Path) -> None:
+    """Exercise story reservation, QA, task ledger, validation, commit, and push against local Git."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    source = Path(__file__).resolve().parents[2]
+
+    def git(*args: str) -> str:
+        """Run real Git against the story fixture."""
+        return subprocess.check_output(["git", *args], cwd=repo, text=True).strip()
+
+    def story(*args: str, expected: int = 0) -> dict:
+        """Run a story lifecycle operation and return its structured result."""
+        run = subprocess.run(
+            [sys.executable, "scripts/speckit_story_closeout.py", *args, "--feature-dir", str(feature)],
+            cwd=repo, text=True, capture_output=True, check=False,
+        )
+        assert run.returncode == expected, run.stdout + run.stderr
+        return json.loads(run.stdout)
+
+    git("init", "-b", "066-story-fixture")
+    git("config", "user.name", "Story Test")
+    git("config", "user.email", "story@example.invalid")
+    (repo / ".gitignore").write_text("/scripts/\n/.venv\n/.codegraphcontext/\n/.speckit/runtime/\n/.speckit/test-logs/\n__pycache__/\n")
+    (repo / "pyproject.toml").write_text("[project]\nname='story-fixture'\nversion='0.0.0'\n")
+    (repo / "uv.lock").write_text("version = 1\n")
+    shutil.copyfile(source / "uv_env.py", repo / "uv_env.py")
+    (repo / ".venv").symlink_to(source / ".venv", target_is_directory=True)
+    scripts = repo / "scripts"
+    scripts.mkdir()
+    for script in (source / "scripts").glob("*.py"):
+        if script.name in {
+            "offline_qa.py", "speckit_behavioral_qa.py", "speckit_story_closeout.py",
+            "edit_code.py", "pytest_guard.py", "uv_env.py",
+        }:
+            shutil.copyfile(script, scripts / script.name)
+        else:
+            (scripts / script.name).symlink_to(script)
+
+    feature = repo / "specs" / "066-story-fixture"
+    suite = feature / ".speckit" / "acceptance-tests" / "story-1.py"
+    suite.parent.mkdir(parents=True)
+    tasks = feature / "tasks.md"
+    tasks.write_text(
+        "## Phase 1: User Story 1\n\n"
+        "- [ ] T001 [US1] Implement greeting\n"
+        "- [ ] T002 [US1] Verify greeting after T001\n\n"
+        "### Acceptance Criteria\n\n- Greeting returns the expected value.\n\n"
+        "## Phase 2: User Story 2\n\n- [ ] T003 [US2] Implement farewell\n"
+    )
+    ledger_module = _load_script_module("task_ledger", "task_ledger.py")
+    ledger = repo / ".speckit" / "task-ledger.jsonl"
+    for task_id in ("T001", "T002", "T003"):
+        ledger_module.append_event_record(
+            ledger, {
+                "feature_id": "066", "task_id": task_id, "event": "task_registered", "actor": "codex",
+                "timestamp_utc": ledger_module.utc_now_iso(),
+            },
+        )
+    git("add", ".")
+    git("commit", "-m", "Set up stories")
+
+    scope = story("reserve")["scope"]
+    assert scope["story_tasks"] == ["T001", "T002"]
+    assert story("reserve")["scope"]["story_tasks"] == scope["story_tasks"]
+    state = ledger_module.feature_state_for(ledger, "066")
+    assert not state.tasks["T003"].started
+    suite.write_text(
+        '"""Greeting acceptance suite."""\n\n'
+        'def test_greeting() -> None:\n    """Verify greeting."""\n    assert False\n'
+    )
+    assert story("review", "--story-id", "1", expected=1)["result_verdict"] == "FIX_REQUIRED"
+    assert not ledger_module.feature_state_for(ledger, "066").tasks["T001"].closed
+    suite.write_text(suite.read_text().replace("assert False", "assert True"))
+    report = story("review", "--story-id", "1")
+    failed = story("close", "--result-file", report["result_file"], expected=1)
+    assert "story_push_failed" in failed["reason"], failed
+    commit = git("rev-parse", "HEAD")
+    assert git("log", "-1", "--format=%s") == "Implement 066 user story 1"
+    state = ledger_module.feature_state_for(ledger, "066")
+    assert state.tasks["T001"].closed and state.tasks["T002"].closed
+    assert not state.tasks["T003"].started
+
+    remote = tmp_path / "origin.git"
+    git("init", "--bare", str(remote))
+    git("remote", "add", "origin", str(remote))
+    recovered = story("reserve")
+    assert recovered["scope"]["story_tasks"] == ["T003"]
+    assert [row["qa_run_id"] for row in recovered["recovered_story"]["tasks"]] == [report["qa_run_id"]] * 2
+    assert git("rev-parse", "HEAD", "origin/066-story-fixture").splitlines() == [commit, commit]
 
 
 def _load_script_module(module_name: str, script_name: str):
@@ -37,6 +129,74 @@ pipeline_driver = _load_script_module("pipeline_driver", "pipeline_driver.py")
 pipeline_driver_contracts = _load_script_module(
     "pipeline_driver_contracts", "pipeline_driver_contracts.py"
 )
+
+
+def test_analysis_completion_reads_report(tmp_path: Path, monkeypatch, capsys) -> None:
+    """Dispatch analysis after tasking and admit implement only after disk validation."""
+    root = Path(__file__).resolve().parents[2]
+    (tmp_path / ".speckit").mkdir()
+    shutil.copyfile(root / "command-manifest.yaml", tmp_path / "command-manifest.yaml")
+    feature_dir = tmp_path / "specs" / "123-analysis"
+    feature_dir.mkdir(parents=True)
+    for name in ("spec.md", "plan.md", "tasks.md"):
+        (feature_dir / name).write_text("# Feature artifact\n")
+    for phase, event, fields in (
+        ("specify", "backlog_registered", []),
+        ("plan", "plan_approved", ["--feasibility-required", "false"]),
+        ("tasking", "tasking_completed", ["--task-count", "1", "--story-count", "1"]),
+    ):
+        subprocess.run(
+            [sys.executable, str(root / "scripts/pipeline_ledger.py"), "append", "--feature-id", "123",
+             "--phase", phase, "--event", event, "--actor", "codex", *fields],
+            cwd=tmp_path, check=True, capture_output=True, text=True,
+        )
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(pipeline_driver, "REPO_ROOT", tmp_path)
+    options = ["--feature-id", "123", "--json"]
+    assert pipeline_driver.main(options) == 1
+    dispatch = json.loads(capsys.readouterr().out)["step_result"]
+    assert dispatch["direct_command"] == "/speckit.analyze"
+    complete = [*options, "--phase", "analyze", "--complete-command", dispatch["correlation_id"]]
+    report = feature_dir / "analysis.md"
+    for count, exit_code in ((1, 1), (0, 0)):
+        report.write_text(f"## Specification Analysis Report\n\n## Metrics\n\n- Critical Issues Count: {count}\n")
+        assert pipeline_driver.main(complete) == exit_code
+        result = json.loads(capsys.readouterr().out)["step_result"]
+        if count:
+            assert result["reasons"] == ["analysis_critical_findings"]
+        else:
+            assert result["pipeline_event"] == "analysis_completed"
+            assert result["next_phase"] == "implement"
+
+
+def test_final_acceptance_requires_every_story_to_pass(tmp_path: Path) -> None:
+    """Run the real pytest guard against missing, failing, skipped, and passing stories."""
+    gate = _load_script_module("speckit_implement_gate", "speckit_implement_gate.py")
+    scripts_dir = tmp_path / "scripts"
+    scripts_dir.mkdir()
+    source = Path(__file__).resolve().parents[2]
+    shutil.copyfile(source / "scripts" / "pytest_guard.py", scripts_dir / "pytest_guard.py")
+    shutil.copyfile(source / "uv_env.py", tmp_path / "uv_env.py")
+    feature_dir = tmp_path / "specs" / "123-acceptance"
+    acceptance_dir = feature_dir / ".speckit" / "acceptance-tests"
+    acceptance_dir.mkdir(parents=True)
+    (feature_dir / "tasks.md").write_text(
+        "## Phase 3: User Story 1 - First (Priority: P1)\n- [x] T001 [US1] First\n"
+        "## Phase 4: User Story 2 - Last (Priority: P1)\n- [x] T002 [US2] Last\n",
+        encoding="utf-8",
+    )
+    (acceptance_dir / "story-1.py").write_text("def test_first():\n    assert True\n", encoding="utf-8")
+    last = acceptance_dir / "story-2.py"
+    assert not gate._run_story_acceptance(tmp_path, feature_dir)["ok"]
+    for text, expected in (
+        ("def test_last():\n    assert False\n", False),
+        ("import pytest\ndef test_last():\n    pytest.skip('skip')\n", False),
+        ("# Empty acceptance module\n", False),
+        ("def test_last():\n    assert True\n", True),
+    ):
+        last.write_text(text, encoding="utf-8")
+        result = gate._run_story_acceptance(tmp_path, feature_dir)
+        assert result["ok"] is expected, result
 
 
 def _write_step_script(path: Path, *, payload: dict[str, object], exit_code: int = 0) -> None:

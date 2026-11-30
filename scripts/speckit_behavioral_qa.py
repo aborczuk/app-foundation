@@ -328,7 +328,10 @@ def main(argv: list[str] | None = None) -> int:
     feature_dir = feature_dirs[0]
     tasks_file = feature_dir / "tasks.md"
 
-    acceptance = _read_tasks_acceptance(tasks_file, task_id)
+    story_tasks = payload.get("story_tasks") or [task_id]
+    acceptance = "\n".join(dict.fromkeys(
+        _read_tasks_acceptance(tasks_file, member) for member in story_tasks
+    )).strip()
     file_symbol = str(payload.get("file_symbol", "")).strip()
 
     if not acceptance:

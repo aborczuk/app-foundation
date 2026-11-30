@@ -61,24 +61,17 @@ Before task execution or handoff:
 - Keep `specify` on `main`; branch creation belongs to the implement path, not the spec path.
 - If the current checkout is dirty, stop and ask the user to commit, stash, or discard the changes before branch checkout or task execution.
 
-### 3. Task execution flow (required)
+### 3. Story execution flow (required)
 
 - Tasking has already registered the task queue into `.speckit/task-ledger.jsonl`.
-- Select the next registered task in `tasks.md` order.
-- Append `task_started` only when the selected task is not already active.
-- Execute only the next eligible task from `tasks.md` and the resolved feature context.
+- Run `uv run --no-sync python scripts/speckit_story_closeout.py reserve --feature-dir "$FEATURE_DIR"` from the implementation branch. It retries any pending story sync and reserves the next eligible scope in `tasks.md` order. Use the same actor across reservation, QA, and closeout. A null scope means the queue is closed.
+- Implement the returned `story_tasks` in order and keep their individual dependency checks and targeted tests. A setup or cleanup scope without a story uses the standalone task flow.
 - `/speckit.implement` itself must use `spawn_agent` directly for QA.
 - Set `model: "gpt-6-luna"` and `fork_turns: "none"` when spawning the QA subagent.
 - Spawn exactly one persistent subagent and reuse it for the full implement session:
   - QA subagent
 - The root agent is both implementer and orchestrator. Do not let the QA subagent coordinate closeout directly.
-- The root-agent default is intentionally simple:
-  - check the next eligible task/start gate
-  - implement the next task from `tasks.md`
-  - send the completed task result to QA
-  - when QA returns a pass-worthy offline-QA result, record any real task commit metadata and run closeout
-  - advance to the next task
-- Preserve task-ledger and dependency gates exactly. Do not begin another task until the current task has passed QA and closeout is complete.
+- Finish and verify each task's changes before starting its dependents. Submit the completed story to the QA subagent once. A new story starts after the previous scope has passed QA and synced.
 - In the normal case, the root agent should implement directly from the selected task entry and feature context rather than creating an extra builder delegation layer.
 - Do not broad-reground in the full feature spec between tasks when the active seam has not changed.
 - Additional root-agent investigation is only justified on concrete signals such as:
@@ -94,34 +87,21 @@ Before task execution or handoff:
   - rerun the targeted test and any directly relevant checks until they are green
 - For docs-only, manifest-only, or operator-guidance tasks, skip the failing-test phase and use the narrowest deterministic validation available instead.
 - The QA subagent may use `.claude/commands/speckit.qa.md` as its standing review contract because it is a task reviewer rather than the implementation worker.
-- The orchestrator's QA handoff template must explicitly instruct:
-  - run `scripts/speckit_offline_qa_handoff.py` first for the active task
-  - then apply the `/speckit.qa` behavioral review rules to interpret that canonical result
-  - only do deeper manual inspection when the offline-QA result fails, is invalid, or needs explanation for a root-agent retry
-- Per task, the root agent must:
-  1. identify the behavior from the selected task and acceptance criteria
-  2. write and run the focused red test for code-bearing work, or the narrow deterministic validation for non-code work
-  3. implement the selected task from the resolved feature context
-  4. rerun the targeted test or directly relevant checks until the task is green
-  5. collect changed files and test evidence
-  6. send the task result, task id, changed files, and test evidence to the QA subagent
-  7. the QA subagent owns the canonical offline-QA stage for that task by preparing the payload as needed and running `scripts/speckit_offline_qa_handoff.py`
-  8. if QA returns `FIX_REQUIRED`, apply those findings in the root agent and retry the same task
-  9. once QA returns a pass-worthy offline-QA result, run `scripts/speckit_closeout_task.py` and include commit metadata only if a real task commit exists
-  10. if closeout returns `clickup_sync_status=pending_agent_update`, the root agent must use the connected Composio ClickUp tools to set that mapped task to the exact `clickup_desired_status` value after repo closeout succeeds
-  11. if the Composio ClickUp update fails, keep repo closeout authoritative, report the failure as retry-needed, and continue without rolling back task closure
+- Ask the QA subagent to run `uv run --no-sync python scripts/speckit_story_closeout.py review --feature-dir "$FEATURE_DIR" --story-id <N>` for the reserved story, then apply the `/speckit.qa` review rules. This runs the story acceptance module and writes one QA result that covers every reserved member.
+- If QA returns `FIX_REQUIRED`, apply the findings and retry review for the same scope. After a pass, run `uv run --no-sync python scripts/speckit_story_closeout.py close --feature-dir "$FEATURE_DIR" --result-file <qa-result-file>`. It records each task closeout, updates the runbook, and runs `edit_code.py sync` once. If sync fails, retry the pending closeout before advancing.
+- For a standalone task, use `scripts/speckit_offline_qa_handoff.py` in the QA subagent and `scripts/speckit_closeout_task.py` in the root agent. Include commit metadata only when a real task commit exists.
 - The orchestrator may verify task identity, required artifacts, and evidence completeness before the QA handoff, but must not perform an additional correctness review or substitute its own QA judgment for the QA subagent verdict.
 - A root-agent implementation result is not commit authorization. QA must run against the active branch/worktree state and must not depend on a pre-QA commit.
 - Agent-owned ClickUp completion flow after closeout:
-  - read `clickup_task_id`, `clickup_desired_status`, and `clickup_sync_status` from the closeout payload
-  - when `clickup_sync_status=pending_agent_update`, use the connected ClickUp Composio toolkit after closeout, not before
+  - read `clickup_task_id`, `clickup_desired_status`, and `clickup_sync_status` for each task in the closeout payload, including recovered story closeouts
+  - when `clickup_sync_status=pending_agent_update`, use the connected Composio ClickUp tools to set the exact desired status
   - validate or re-derive the exact allowed done label if the update rejects the requested status
-  - never reopen or roll back the repo task when the external ClickUp update fails
+  - if an update fails, keep repo closeout authoritative and report the failure as retry-needed
 - Guard JSON payload/result handling actively:
   - extract a compact decision summary once rather than repeatedly rereading full payload/result JSON artifacts
   - QA payload minimum fields: `feature_id`, `task_id`, `changed_files`, `acceptance_criteria`, `test_runs`
   - QA result minimum fields: `qa_run_id`, `task_id`, `verdict`, `findings`, `changed_files_considered`, `payload_file`, `result_file`
-  - reject a QA payload/result as invalid if the current task id does not match, required fields are missing, or the result run id is older than the active payload/run
+  - verify task identity for a standalone result and the exact reserved task list for a story result. Require the current run ID and all required fields.
   - only reread a full QA payload/result artifact if the file changed, a new run id was produced, or a downstream gate contradicted the cached summary
 - Use an explicit wait budget before declaring a subagent stalled:
   - first wait window: allow a normal response window before intervening
@@ -136,9 +116,7 @@ Before task execution or handoff:
 - Preserve task dependency and phase ordering.
 - Emit required task-ledger progression events via `scripts/task_ledger.py`.
 - Run targeted verification before closeout (tests/diagnostics/gates required by task scope).
-- Use canonical script-owned QA + closeout path:
-  - `scripts/speckit_closeout_task.py`
-- The QA subagent, not the orchestrator, owns invoking `scripts/speckit_offline_qa_handoff.py` for the active task.
+- The QA subagent owns the review command for the active scope.
 - Subagents do not append ledger events, close tasks, or emit phase-completion events.
 
 ### 4. Documentation step (runner-owned until fully centralized)
@@ -146,7 +124,7 @@ Before task execution or handoff:
 Primary path (runner-owned, script-backed):
 - `uv run --no-sync python3 scripts/speckit_implement_docs.py --feature-dir "$FEATURE_DIR" --entry-id "<task-or-run-id>" --runbook-note "<note>" --decision-entry "<decision>" --json`
 
-The step runner invokes this helper after closeout; do not re-sequence these actions manually in the command doc.
+Story closeout and the deterministic standalone step invoke this helper. For direct standalone work, invoke it after closing the task.
 
 Required outputs:
 - update quickstart runbook notes for implementation outcome
@@ -165,11 +143,11 @@ Return completion payload to the runner/driver when:
 - required tasks for current scope are closed
 - script-owned verification/QA paths passed
 - required documentation update is complete
-- the task gate has run after closeout so it can inspect the task ledger and either emit completion or point to the next open task
+- `scripts/speckit_implement_gate.py task-gate --feature-dir "$FEATURE_DIR" --json` has passed after the last task. It runs every required story acceptance suite before recording `implementation_completed`. Correct any missing, failing, skipped, or empty suite and rerun the gate with the closed task queue.
 
 The task gate uses the task ledger as the source of truth for whether work is still open.
 
-`implementation_completed` append is driver-owned (pipeline driver route), not command-doc-owned.
+The shared task gate owns the `implementation_completed` append for both entry points.
 
 ## Behavior rules
 
@@ -180,5 +158,5 @@ The task gate uses the task ledger as the source of truth for whether work is st
 - Do not let the QA subagent invoke closeout, task-gate, or pipeline phase completion.
 - Do not use a Codex subrunner for implement task execution.
 - Do not treat quiet subagents as stalled until the defined wait budget is exhausted.
-- Do not trust stale or mis-scoped QA JSON artifacts; reject them if `task_id`, `qa_run_id`, or required fields do not match the active task.
+- Use QA evidence from the active review scope and run.
 - Do not treat an empty/null subagent completion as a valid QA verdict.

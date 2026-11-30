@@ -71,10 +71,12 @@ class CloseoutResult:
 
 
 def _fail(message: str) -> NoReturn:
+    """Report a closeout error."""
     raise SystemExit(message)
 
 
 def _ledger_script() -> Path:
+    """Resolve the task ledger CLI path."""
     return Path(__file__).resolve().with_name("task_ledger.py")
 
 
@@ -89,6 +91,7 @@ def _append_event(
     qa_run_id: str | None = None,
     details: str | None = None,
 ) -> None:
+    """Record a task event through the ledger CLI."""
     cmd = [
         sys.executable,
         str(_ledger_script()),
@@ -116,6 +119,7 @@ def _append_event(
 
 
 def _validate_ledger(ledger_file: Path) -> None:
+    """Validate the task ledger through its CLI."""
     cmd = [
         sys.executable,
         str(_ledger_script()),
@@ -129,10 +133,12 @@ def _validate_ledger(ledger_file: Path) -> None:
 
 
 def _task_lines(tasks_path: Path) -> list[str]:
+    """Read the task document as lines."""
     return tasks_path.read_text(encoding="utf-8").splitlines()
 
 
 def _ledger_events_for_task(ledger_file: Path, feature_id: str, task_id: str) -> list[str]:
+    """Return the ledger events for the requested task."""
     events: list[str] = []
     if not ledger_file.exists():
         return events
@@ -146,6 +152,7 @@ def _ledger_events_for_task(ledger_file: Path, feature_id: str, task_id: str) ->
 
 
 def _find_task_line(lines: list[str], task_id: str) -> int:
+    """Locate the requested task in the task document."""
     for idx, line in enumerate(lines):
         match = TASK_LINE_RE.match(line)
         if match and match.group("task") == task_id:
@@ -154,6 +161,7 @@ def _find_task_line(lines: list[str], task_id: str) -> int:
 
 
 def _phase_bounds(lines: list[str], task_idx: int) -> tuple[int, int, str]:
+    """Locate the phase containing a task line."""
     start = 0
     for idx in range(task_idx, -1, -1):
         if lines[idx].startswith("## "):
@@ -171,6 +179,7 @@ def _phase_bounds(lines: list[str], task_idx: int) -> tuple[int, int, str]:
 
 
 def _rewrite_task_line(line: str, task_id: str) -> str:
+    """Write the updated task line to the task document."""
     match = TASK_LINE_RE.match(line)
     if not match or match.group("task") != task_id:
         return line
@@ -178,6 +187,7 @@ def _rewrite_task_line(line: str, task_id: str) -> str:
 
 
 def _phase_next_task(lines: list[str], start: int, end: int, closed_task_id: str) -> str | None:
+    """Find the next open task in the phase."""
     found_closed = False
     for line in lines[start + 1 : end]:
         match = TASK_LINE_RE.match(line)
@@ -194,6 +204,7 @@ def _phase_next_task(lines: list[str], start: int, end: int, closed_task_id: str
 
 
 def _phase_has_open_tasks(lines: list[str], start: int, end: int, closed_task_id: str) -> bool:
+    """Check whether the phase still has open tasks."""
     for line in lines[start + 1 : end]:
         match = TASK_LINE_RE.match(line)
         if not match:
@@ -222,12 +233,19 @@ def _resolve_qa_result_path(
     return None
 
 
-def _read_qa_verdict(result_path: Path | None) -> tuple[str | None, list[str]]:
-    """Read QA result file and return verdict + findings."""
+def _read_qa_verdict(
+    result_path: Path | None, *, feature_id: str, task_id: str, qa_run_id: str,
+) -> tuple[str | None, list[str]]:
+    """Read the verdict and verify that shared story evidence covers this task."""
     if result_path is None:
         return None, ["QA result file not found"]
     try:
         data = json.loads(result_path.read_text(encoding="utf-8"))
+        if "story_tasks" in data and (
+            data.get("feature_id") != feature_id or data.get("qa_run_id") != qa_run_id
+            or task_id not in data["story_tasks"]
+        ):
+            return None, ["QA story result does not cover this task and run"]
         return str(data.get("verdict", "")), data.get("findings", [])
     except (FileNotFoundError, json.JSONDecodeError):
         return None, [f"Invalid QA result file: {result_path}"]
@@ -291,6 +309,7 @@ def _closeout(
     actor: str,
     manifest_path: Path,
 ) -> CloseoutResult:
+    """Apply the requested task closeout operation."""
     repo_root = Path(__file__).resolve().parent.parent
     lines = _task_lines(tasks_file)
     task_idx = _find_task_line(lines, task_id)
@@ -307,7 +326,9 @@ def _closeout(
 
     # Check QA result before proceeding
     resolved_qa_path = _resolve_qa_result_path(repo_root, feature_id, task_id, qa_run_id, qa_result_path)
-    qa_verdict, qa_findings = _read_qa_verdict(resolved_qa_path)
+    qa_verdict, qa_findings = _read_qa_verdict(
+        resolved_qa_path, feature_id=feature_id, task_id=task_id, qa_run_id=qa_run_id,
+    )
 
     if qa_verdict != VERDICT_PASS:
         # QA did not pass — record failure and block closeout

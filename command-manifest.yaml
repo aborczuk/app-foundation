@@ -245,7 +245,11 @@ commands:
   speckit.analyze:
     description: Perform cross-artifact consistency and quality analysis after task
       generation
-    mode: legacy
+    driver:
+      mode: generative
+      execution_owner: command_agent
+      timeout_seconds: 900
+      canonical_trigger: speckit.run
     scripts:
     - .specify/scripts/python/check_prerequisites.py
     - .specify/scripts/pipeline-scaffold.py

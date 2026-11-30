@@ -222,7 +222,7 @@ def _normalize_porcelain_paths(payload: str) -> set[str]:
 
 
 def _dirty_paths(paths: Sequence[str] | None = None) -> set[str] | None:
-    """Return dirty repo paths from git status, optionally scoped to requested paths."""
+    """Return individual dirty repo files, optionally scoped to requested paths."""
     scope_paths = tuple(dict.fromkeys(paths or []))
     cached = _DIRTY_PATH_CACHE.get(scope_paths)
     if cached is not None or scope_paths in _DIRTY_PATH_CACHE:
@@ -244,7 +244,7 @@ def _dirty_paths(paths: Sequence[str] | None = None) -> set[str] | None:
         _DIRTY_PATH_CACHE[scope_paths] = set(scoped)
         return set(scoped)
 
-    command = ["git", "status", "--porcelain", "--untracked-files=normal"]
+    command = ["git", "status", "--porcelain", "--untracked-files=all"]
     if scope_paths:
         command.extend(["--", *scope_paths])
     completed = subprocess.run(

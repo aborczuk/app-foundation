@@ -31,6 +31,26 @@ speckit_codex_handoff_runner = _load_script_module(
 )
 
 
+def test_exec_uses_supported_sandbox_flags(tmp_path: Path, monkeypatch) -> None:
+    """Place the workspace sandbox option before the resume subcommand."""
+    runner = speckit_codex_handoff_runner
+    monkeypatch.setattr(runner.shutil, "which", lambda _name: "codex")
+    monkeypatch.setattr(runner, "_copy_codex_home", lambda *_args: None)
+    commands = []
+
+    def capture(command, **kwargs):
+        """Capture arguments without contacting Codex."""
+        assert kwargs["cwd"] == tmp_path
+        commands.append(command[: command.index("--output-last-message")])
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(runner.subprocess, "run", capture)
+    runner._run_codex_exec("start", tmp_path, resume_session=False)
+    runner._run_codex_exec("resume", tmp_path, resume_session=True)
+    base = ["codex", "exec", "--sandbox", "workspace-write"]
+    assert commands == [base, [*base, "resume", "--last"]]
+
+
 def test_run_codex_handoff_commits_changes(tmp_path: Path, monkeypatch) -> None:
     """Codex handoff should commit the task edits and report the commit SHA."""
     repo_root = tmp_path / "repo"
@@ -38,6 +58,7 @@ def test_run_codex_handoff_commits_changes(tmp_path: Path, monkeypatch) -> None:
     subprocess.run(["git", "init"], cwd=repo_root, check=True, capture_output=True, text=True)
 
     def fake_run_codex_exec(prompt, repo_root_param, *, resume_session=False):  # noqa: ANN001
+        """Simulate the Codex subprocess for this scenario."""
         target = repo_root_param / "specs" / "023-deterministic-phase-orchestration" / "implementation.md"
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text("implemented\n", encoding="utf-8")
@@ -92,6 +113,7 @@ def test_run_codex_handoff_accepts_flat_payload(tmp_path: Path, monkeypatch) -> 
     subprocess.run(["git", "init"], cwd=repo_root, check=True, capture_output=True, text=True)
 
     def fake_run_codex_exec(prompt, repo_root_param, *, resume_session=False):  # noqa: ANN001
+        """Simulate the Codex subprocess for this scenario."""
         target = repo_root_param / "specs" / "023-deterministic-phase-orchestration" / "implementation.md"
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text("implemented\n", encoding="utf-8")
@@ -133,6 +155,7 @@ def test_run_codex_handoff_includes_explicit_instructions(tmp_path: Path, monkey
     captured: dict[str, object] = {}
 
     def fake_run_codex_exec(prompt, repo_root_param, *, resume_session=False):  # noqa: ANN001
+        """Simulate the Codex subprocess for this scenario."""
         captured["prompt"] = prompt
         captured["resume_session"] = resume_session
         target = repo_root_param / "specs" / "023-deterministic-phase-orchestration" / "sketch.md"
@@ -178,6 +201,7 @@ def test_run_codex_handoff_resumes_session_with_feedback(tmp_path: Path, monkeyp
     captured: dict[str, object] = {}
 
     def fake_run_codex_exec(prompt, repo_root_param, *, resume_session=False):  # noqa: ANN001
+        """Simulate the Codex subprocess for this scenario."""
         captured["prompt"] = prompt
         captured["resume_session"] = resume_session
         target = repo_root_param / "specs" / "023-deterministic-phase-orchestration" / "implementation.md"
@@ -229,6 +253,7 @@ def test_run_codex_handoff_writes_log_artifact_on_codex_failure(tmp_path: Path, 
     subprocess.run(["git", "init"], cwd=repo_root, check=True, capture_output=True, text=True)
 
     def fake_run_codex_exec(prompt, repo_root_param, *, resume_session=False):  # noqa: ANN001
+        """Simulate the Codex subprocess for this scenario."""
         del prompt, repo_root_param, resume_session
         return 1, "codex stdout failure", "codex stderr failure", "Last attempt before failure"
 
@@ -272,6 +297,7 @@ def test_run_codex_handoff_records_codex_model(tmp_path: Path, monkeypatch) -> N
     monkeypatch.setenv("CODEX_MODEL", "gpt-5.5")
 
     def fake_run_codex_exec(prompt, repo_root_param, *, resume_session=False):  # noqa: ANN001
+        """Simulate the Codex subprocess for this scenario."""
         del prompt, resume_session
         target = repo_root_param / "specs" / "023-deterministic-phase-orchestration" / "implementation.md"
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -319,6 +345,7 @@ def test_run_codex_exec_seeds_a_private_codex_home_with_guard_config(tmp_path: P
     captured: dict[str, object] = {}
 
     def fake_run(command, *, cwd, input, text, capture_output, check, env):  # noqa: ANN001
+        """Capture the Codex command without spawning a process."""
         del input, text, capture_output, check
         captured["command"] = command
         captured["cwd"] = cwd
@@ -348,7 +375,7 @@ def test_run_codex_exec_seeds_a_private_codex_home_with_guard_config(tmp_path: P
     assert command[0] == "/usr/bin/codex"
     assert "--ignore-user-config" not in command
     assert "--add-dir" not in command
-    assert str(repo_root) in command
+    assert command[2:4] == ["--sandbox", "workspace-write"]
     assert "--skip-git-repo-check" not in command
     assert captured["cwd"] == repo_root
     assert env["CODEX_HOME"] != str(source_home)

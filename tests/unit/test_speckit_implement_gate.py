@@ -10,6 +10,7 @@ from pathlib import Path
 
 
 def _load_script_module(module_name: str, script_name: str):
+    """Load the implementation gate for an isolated test."""
     scripts_dir = Path(__file__).resolve().parents[2] / "scripts"
     script_path = scripts_dir / script_name
     scripts_dir_str = str(scripts_dir)
@@ -30,6 +31,7 @@ speckit_implement_gate = _load_script_module(
 
 
 def _preflight_args(feature_dir: Path, tasks_file: Path) -> argparse.Namespace:
+    """Build the CLI arguments for task preflight."""
     return argparse.Namespace(
         feature_dir=str(feature_dir),
         task_id="T048",
@@ -42,6 +44,7 @@ def _preflight_args(feature_dir: Path, tasks_file: Path) -> argparse.Namespace:
 def test_task_preflight_returns_feature_branch_stale_when_task_exists_on_main(
     tmp_path: Path, monkeypatch
 ) -> None:
+    """Report a stale feature branch when only main has the task."""
     feature_dir = tmp_path / "specs" / "019-token-efficiency-docs"
     feature_dir.mkdir(parents=True)
     tasks_file = feature_dir / "tasks.md"
@@ -61,6 +64,7 @@ def test_task_preflight_returns_feature_branch_stale_when_task_exists_on_main(
 def test_task_preflight_returns_task_not_found_when_task_missing_everywhere(
     tmp_path: Path, monkeypatch
 ) -> None:
+    """Report a missing task when neither branch has it."""
     feature_dir = tmp_path / "specs" / "019-token-efficiency-docs"
     feature_dir.mkdir(parents=True)
     tasks_file = feature_dir / "tasks.md"
@@ -78,6 +82,7 @@ def test_task_preflight_returns_task_not_found_when_task_missing_everywhere(
 
 
 def test_task_preflight_passes_when_task_exists_locally(tmp_path: Path) -> None:
+    """Pass preflight when the task exists locally."""
     feature_dir = tmp_path / "specs" / "019-token-efficiency-docs"
     feature_dir.mkdir(parents=True)
     tasks_file = feature_dir / "tasks.md"
@@ -93,6 +98,7 @@ def test_task_preflight_passes_when_task_exists_locally(tmp_path: Path) -> None:
 
 
 def test_task_preflight_reports_tasks_file_without_hud_path(tmp_path: Path) -> None:
+    """Report the tasks file independently of the HUD path."""
     feature_dir = tmp_path / "specs" / "019-token-efficiency-docs"
     feature_dir.mkdir(parents=True)
     tasks_file = feature_dir / "tasks.md"
@@ -107,8 +113,10 @@ def test_task_preflight_reports_tasks_file_without_hud_path(tmp_path: Path) -> N
 
 
 def test_task_gate_emits_implementation_completed_once(tmp_path: Path, monkeypatch) -> None:
+    """A closed queue still needs passing final acceptance before its completion event."""
     feature_dir = tmp_path / "specs" / "023-deterministic-phase-orchestration"
     feature_dir.mkdir(parents=True)
+    (feature_dir / "tasks.md").write_text("- [x] T046 closeout\n", encoding="utf-8")
 
     feature_state = speckit_implement_gate.task_ledger.FeatureState()
     feature_state.tasks["T046"] = speckit_implement_gate.task_ledger.TaskState(
@@ -121,6 +129,7 @@ def test_task_gate_emits_implementation_completed_once(tmp_path: Path, monkeypat
     calls: list[tuple[str, ...]] = []
 
     def fake_run(cmd, capture_output=False, text=False):  # noqa: ANN001
+        """Simulate subprocess results for the preflight fixture."""
         calls.append(tuple(str(part) for part in cmd))
         command = tuple(str(part) for part in cmd)
         if any(part.endswith("pipeline_ledger.py") for part in command) and "assert-phase-complete" in command:
@@ -147,6 +156,14 @@ def test_task_gate_emits_implementation_completed_once(tmp_path: Path, monkeypat
         json=True,
     )
 
+    acceptance = {"ok": False, "incomplete_suites": ["story-2.py"]}
+    monkeypatch.setattr(speckit_implement_gate, "_run_story_acceptance", lambda *_: acceptance)
+    exit_code, payload = speckit_implement_gate._phase_gate(args)
+    assert exit_code != 0
+    assert payload["implementation_completed_state"] == "final_story_acceptance_failed"
+    assert not state["implementation_completed_emitted"]
+
+    acceptance["ok"] = True
     exit_code, payload = speckit_implement_gate._phase_gate(args)
     assert exit_code == 0
     assert payload["ok"] is True
@@ -163,6 +180,7 @@ def test_task_gate_emits_implementation_completed_once(tmp_path: Path, monkeypat
 
 
 def test_task_gate_points_to_open_task(tmp_path: Path, monkeypatch) -> None:
+    """Point the gate result to the open task."""
     feature_dir = tmp_path / "specs" / "023-deterministic-phase-orchestration"
     feature_dir.mkdir(parents=True)
 
@@ -208,6 +226,7 @@ def test_task_gate_points_to_open_task(tmp_path: Path, monkeypatch) -> None:
 def test_task_gate_filters_stale_ledger_tasks_to_current_tasks_file(
     tmp_path: Path, monkeypatch
 ) -> None:
+    """Exclude ledger tasks absent from the current task document."""
     feature_dir = tmp_path / "specs" / "029-make-tetris"
     feature_dir.mkdir(parents=True)
     (feature_dir / "tasks.md").write_text(

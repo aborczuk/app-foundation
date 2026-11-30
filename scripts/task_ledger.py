@@ -130,6 +130,7 @@ class TaskState:
     started: bool = False
     closed: bool = False
     owner_actor: str | None = None
+    story_scope: str | None = None
     last_event: str | None = None
     last_ci_status: str | None = None
     last_qa_verdict: str | None = None
@@ -156,10 +157,11 @@ class FeatureState:
 
 @dataclass(frozen=True)
 class TaskDefinition:
-    """Parsed task metadata from tasks.md ordering and parallel markers."""
+    """Ordered task metadata, including its optional user story."""
 
     task_id: str
     is_parallel: bool
+    story_id: int | None = None
 
 
 def utc_now_iso() -> str:
@@ -419,9 +421,14 @@ def validate_sequence(events: list[dict[str, Any]]) -> tuple[list[str], dict[str
         feature_state = feature_states.setdefault(feature_id, FeatureState())
         task_state = feature_state.tasks.setdefault(task_id, TaskState())
 
+        story_scope = None
         if event_name == "task_started":
+            details = event.get("details")
+            story_scope = str(details) if re.fullmatch(r"story-review:US\d+:T\d{3}[a-c]?", str(details)) else None
             active_for_actor = feature_state.active_tasks_by_actor.get(event_actor)
-            if active_for_actor and active_for_actor != task_id:
+            active = feature_state.tasks.get(active_for_actor) if active_for_actor else None
+            same_story = story_scope is not None and active is not None and active.story_scope == story_scope
+            if active_for_actor and active_for_actor != task_id and not same_story:
                 errors.append(
                     f"{line_hint}: cannot start {task_id} for actor {event_actor!r} while "
                     f"{active_for_actor} is still open (feature {feature_id})"
@@ -513,7 +520,8 @@ def validate_sequence(events: list[dict[str, Any]]) -> tuple[list[str], dict[str
         if event_name == "task_started":
             task_state.started = True
             task_state.owner_actor = event_actor
-            feature_state.active_tasks_by_actor[event_actor] = task_id
+            task_state.story_scope = story_scope
+            feature_state.active_tasks_by_actor.setdefault(event_actor, task_id)
         elif event_name == "task_registered":
             task_state.registered = True
         elif event_name == "discovery_completed":
@@ -547,6 +555,10 @@ def validate_sequence(events: list[dict[str, Any]]) -> tuple[list[str], dict[str
             owner_actor = task_state.owner_actor
             if owner_actor and feature_state.active_tasks_by_actor.get(owner_actor) == task_id:
                 del feature_state.active_tasks_by_actor[owner_actor]
+                for other_id, other in feature_state.tasks.items():
+                    if other.started and not other.closed and other.owner_actor == owner_actor:
+                        feature_state.active_tasks_by_actor[owner_actor] = other_id
+                        break
             elif feature_state.active_tasks_by_actor.get(event_actor) == task_id:
                 del feature_state.active_tasks_by_actor[event_actor]
 
@@ -556,13 +568,17 @@ def validate_sequence(events: list[dict[str, Any]]) -> tuple[list[str], dict[str
 
 
 def parse_task_definitions(path: Path) -> list[TaskDefinition]:
-    """Parse ordered task IDs and `[P]` flags from tasks.md."""
+    """Parse ordered task IDs, parallel flags, and story membership from tasks.md."""
     if not path.exists():
         fail(f"tasks.md not found: {path}")
     ordered: list[TaskDefinition] = []
     seen: set[str] = set()
+    section_story: int | None = None
     with path.open("r", encoding="utf-8") as fh:
         for line in fh:
+            if line.startswith("## "):
+                story_header = re.match(r"^##\s+(?:Phase \d+:\s+)?User Story (\d+)\b", line, re.I)
+                section_story = int(story_header[1]) if story_header else None
             match = TASK_LINE_RE.match(line)
             if not match:
                 continue
@@ -570,10 +586,12 @@ def parse_task_definitions(path: Path) -> list[TaskDefinition]:
             if task_id in seen:
                 continue
             seen.add(task_id)
+            story_tag = re.search(r"\[US(\d+)\]", line)
             ordered.append(
                 TaskDefinition(
                     task_id=task_id,
                     is_parallel="[P]" in line,
+                    story_id=int(story_tag[1]) if story_tag else section_story,
                 )
             )
     if not ordered:
