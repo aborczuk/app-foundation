@@ -12,8 +12,8 @@ def test_speckit_implement_doc_requires_root_plus_persistent_qa_subagent() -> No
 
     assert "persistent QA subagent review" in doc_text
     assert "root-owned task implementation" in doc_text
-    assert "Do not use `fork_context: true`" in doc_text
-    assert "gpt-5.4-mini" in doc_text
+    assert 'model: "gpt-6-luna"' in doc_text
+    assert 'fork_turns: "none"' in doc_text
     assert "The root agent is both implementer and orchestrator." in doc_text
     assert "Spawn exactly one persistent subagent" in doc_text
     assert "implement the next task from `tasks.md`" in doc_text

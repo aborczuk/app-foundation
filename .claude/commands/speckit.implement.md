@@ -12,7 +12,7 @@ Execute implementation through script-owned preflight, task start, root-owned ta
 
 1. Resolve feature context and run task pre-implementation gate checks.
 2. Consume the next registered task from `.speckit/task-ledger.jsonl` and the matching `tasks.md` contract.
-3. Spawn and reuse one persistent `spawn_agent` QA subagent on `gpt-5.4-mini`.
+3. Spawn and reuse one persistent `spawn_agent` QA subagent on `gpt-6-luna`.
 4. Implement one task at a time in the root agent, then hand the completed task to QA; route QA failures back into the same root-agent task loop before closeout.
 5. Run script-owned offline QA handoff and canonical ledger closeout only after the root agent has a QA-pass-worthy task result.
 6. If the task gate reports more open tasks, continue the same warm Codex session and reuse the same QA subagent on the next registered task.
@@ -68,7 +68,7 @@ Before task execution or handoff:
 - Append `task_started` only when the selected task is not already active.
 - Execute only the next eligible task from `tasks.md` and the resolved feature context.
 - `/speckit.implement` itself must use `spawn_agent` directly for QA.
-- Do not use `fork_context: true` because the QA subagent must run on `gpt-5.4-mini`.
+- Set `model: "gpt-6-luna"` and `fork_turns: "none"` when spawning the QA subagent.
 - Spawn exactly one persistent subagent and reuse it for the full implement session:
   - QA subagent
 - The root agent is both implementer and orchestrator. Do not let the QA subagent coordinate closeout directly.
