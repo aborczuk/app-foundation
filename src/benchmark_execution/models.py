@@ -9,6 +9,8 @@ PathIdentifier = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9][a-zA-Z0
 TraceIdentifier = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$")]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 TokenCount = Annotated[int, Field(strict=True, ge=0)]
+UsageField = Literal["input_tokens", "cached_input_tokens", "output_tokens", "cost_usd"]
+UsageSource = Literal["harbor.agent_result", "harbor.codex_pricing_estimate", "codex.exec_json"]
 Seconds = Annotated[float, Field(strict=True, ge=0, allow_inf_nan=False)]
 PositiveSeconds = Annotated[float, Field(strict=True, gt=0, allow_inf_nan=False)]
 ReasoningEffort = Literal["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"]
@@ -54,6 +56,7 @@ class UsageTotals(BenchmarkModel):
     output_tokens: TokenCount | None = None
     cached_input_tokens: TokenCount | None = None
     cost_usd: Annotated[Decimal, Field(ge=0, allow_inf_nan=False)] | None = None
+    provenance: dict[UsageField, UsageSource] | None = None
 
 
 class VerifierResult(BenchmarkModel):

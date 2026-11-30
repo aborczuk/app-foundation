@@ -52,6 +52,10 @@
 <!-- speckit_implement_docs:entry_id=T012:runbook -->
 - The Codex event adapter reads the isolated Harbor agent/codex.txt artifact. It joins completed Semble, CodeGraphContext and LSP MCP calls and shell commands to the task trace. Single standard read-code CLI calls receive read-code attribution. Compound and unrecognized commands remain shell events. Arguments and tool output are excluded. Per-tool tokens, timestamps, backend warmup, retry linkage and unfinished calls are unavailable in this source.
 
+
+<!-- speckit_implement_docs:entry_id=T013:runbook -->
+- For each token field prefer Harbor agent_result totals and fill missing counters from complete sequential turns in Codex exec JSON. Cached input is included in input tokens. Harbor's cost_usd is a LiteLLM pricing estimate and has distinct provenance. Per-tool token allocation and provider billing amounts are unavailable.
+
 ## Decision Log
 
 <!-- speckit_implement_docs:entry_id=T001:decision_log -->
@@ -89,3 +93,6 @@
 
 <!-- speckit_implement_docs:entry_id=T012:decision_log -->
 - T012 replayed actual T008 artifacts and observed a completed native Semble search and a failed read-code invocation on the foundation profile. CodeGraphContext and LSP event parsing has contract coverage and live calls remain part of T017. QA offline-qa-t012-20261130T023248Z.
+
+<!-- speckit_implement_docs:entry_id=T013:decision_log -->
+- T013 replay matched the Harbor and Codex token counters exactly for all three T008 profiles. Harbor pricing estimates were USD 0.02577 for baseline, USD 0.09145 for foundation and USD 0.05923 without Semble in one sample each. QA offline-qa-t013-20261130T023740Z.
