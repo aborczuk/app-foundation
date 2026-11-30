@@ -16,6 +16,10 @@
 <!-- speckit_implement_docs:entry_id=T003:runbook -->
 - Profiles select named instruction, skill and stdio MCP components. Keep credentials in the runtime environment and use a foundation profile as the base for ablations and experiments.
 
+
+<!-- speckit_implement_docs:entry_id=T004:runbook -->
+- Select original Harbor task directories with task.toml. Resolve component input paths relative to the profile catalog and keep task images and verifier scripts in their publisher-owned directories.
+
 ## Decision Log
 
 <!-- speckit_implement_docs:entry_id=T001:decision_log -->
@@ -26,3 +30,6 @@
 
 <!-- speckit_implement_docs:entry_id=T003:decision_log -->
 - Validate subset and superset comparisons and suppress rejected configuration values in loader errors. QA offline-qa-t003-20261130T010838Z.
+
+<!-- speckit_implement_docs:entry_id=T004:decision_log -->
+- Harbor 0.27.0 accepted the three generated job configurations and the pinned Codex 0.171.0 agent settings in print-config. QA offline-qa-t004-20261130T011152Z.
