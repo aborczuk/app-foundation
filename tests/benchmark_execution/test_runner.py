@@ -35,7 +35,7 @@ if sys.argv[1:] == ["--version"]:
 config = json.loads(Path(sys.argv[sys.argv.index("--config") + 1]).read_text())
 task = Path(config["tasks"][0]["path"]).name
 Path("trace-context.json").write_text(json.dumps({
-    name: os.environ[name] for name in ("TRACEPARENT", "TRACESTATE") if name in os.environ
+    name: os.environ[name] for name in ("TRACEPARENT", "TRACESTATE", "BENCHMARK_WORKFLOW_LOG") if name in os.environ
 }))
 
 def stop(*_):
@@ -168,4 +168,5 @@ def test_benchmark_command_reports_saved_results(tmp_path: Path, cli: Path) -> N
         assert trace_id == result["trace_id"] != "a" * 32
         assert "TRACESTATE" not in trace_env
         config = json.loads((task_dir / "harbor-config.json").read_text())
-        assert config["agents"][0]["env"] == trace_env
+        assert trace_env["BENCHMARK_WORKFLOW_LOG"] == str(task_dir / "benchmark-workflow.jsonl")
+        assert config["agents"][0]["env"] == trace_env | {"BENCHMARK_WORKFLOW_LOG": "/logs/agent/benchmark-workflow.jsonl"}

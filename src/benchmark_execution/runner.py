@@ -16,6 +16,7 @@ from pydantic import TypeAdapter
 from benchmark_execution.config import ProfileCatalog
 from benchmark_execution.harbor_adapter import HARBOR_VERSION, build_harbor_config
 from benchmark_execution.models import PathIdentifier, PositiveSeconds
+from benchmark_execution.workflow_events import WORKFLOW_LOG_ENV, WORKFLOW_LOG_NAME
 
 _JOB_NAME = "trial"
 _SHUTDOWN_GRACE_SECONDS = 10
@@ -92,12 +93,13 @@ async def _launch_attempt(
     directory.mkdir()
     trace_id = format_trace_id(get_current_span().get_span_context().trace_id)
     trace_env = trace_environment()
+    agent_env = trace_env | {WORKFLOW_LOG_ENV: f"/logs/agent/{WORKFLOW_LOG_NAME}"}
     task_config = config | {
         "tasks": [task],
         "jobs_dir": str(directory / "harbor"),
         "n_concurrent_trials": 1,
         "quiet": True,
-        "agents": [agent | {"env": agent.get("env", {}) | trace_env} for agent in config["agents"]],
+        "agents": [agent | {"env": agent.get("env", {}) | agent_env} for agent in config["agents"]],
     }
     config_path = directory / "harbor-config.json"
     config_path.write_text(json.dumps(task_config, indent=2) + "\n", encoding="utf-8")
@@ -105,6 +107,7 @@ async def _launch_attempt(
     environment.pop("TRACEPARENT", None)
     environment.pop("TRACESTATE", None)
     environment.update(trace_env)
+    environment[WORKFLOW_LOG_ENV] = str(directory / WORKFLOW_LOG_NAME)
     environment["HARBOR_TELEMETRY"] = "off"
     started = time.monotonic()
     with (directory / "harbor.log").open("wb") as log:

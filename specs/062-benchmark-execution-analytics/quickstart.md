@@ -40,6 +40,10 @@
 <!-- speckit_implement_docs:entry_id=T009:runbook -->
 - The local benchmark runner owns one OpenTelemetry root per active task. The result bundle and the task-specific Harbor launcher and agent settings share its W3C trace ID. Inspect result.json and the TRACEPARENT value under agents in harbor-config.json. Live agent and tool inheritance is verified separately.
 
+
+<!-- speckit_implement_docs:entry_id=T010:runbook -->
+- Benchmark-enabled SpecKit dispatch and command-agent completion write timings and exit codes to benchmark-workflow.jsonl using the task trace parent. The local launcher places the file in the task attempt directory. The container agent is configured to use its Harbor agent log directory. Dry runs write no workflow events.
+
 ## Decision Log
 
 <!-- speckit_implement_docs:entry_id=T001:decision_log -->
@@ -68,3 +72,6 @@
 
 <!-- speckit_implement_docs:entry_id=T009:decision_log -->
 - Use an isolated SDK provider per batch and finalize it after the task group exits, including cancellation. A real Python subprocess joined the root and the Harbor Docker verifier regression passed in 12.84 seconds. QA offline-qa-t009-20261130T021709Z.
+
+<!-- speckit_implement_docs:entry_id=T010:decision_log -->
+- Record phase measurements in a task-local artifact so the driver keeps its existing stdout contract. Real subprocess fixtures exercised successful and blocked phase results. QA offline-qa-t010-20261130T022453Z.

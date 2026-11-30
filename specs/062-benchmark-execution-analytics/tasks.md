@@ -40,7 +40,7 @@
 - Instrumentation is verified through real execution and local bundle totals do not double count nested observations.
 
 - [X] T009 [US2] Create task-root OpenTelemetry context and child-process propagation with shutdown handling in `src/benchmark_execution/telemetry.py` and `tests/benchmark_execution/test_telemetry.py` (PL-04; depends on T001-T002).
-- [ ] T010 [US2] Instrument SpecKit phase dispatch and completion using the task context in `scripts/pipeline_driver.py` and `tests/test_pipeline_driver.py` (PL-04; depends on T009).
+- [X] T010 [US2] Instrument SpecKit phase dispatch and completion using the task context in `scripts/pipeline_driver.py` and `tests/test_pipeline_driver.py` (PL-04; depends on T009).
 - [ ] T011 [US2] Instrument the edit workflow's validation command boundary in `scripts/edit_code.py` and `tests/benchmark_execution/test_workflow_events.py` (PL-04; depends on T009).
 - [ ] T012 [US2] Adapt available Semble, read-code, CodeGraph and LSP signals to correlated events and document unsupported boundaries in `src/benchmark_execution/tool_events.py` and `tests/benchmark_execution/test_tool_events.py` (PL-04; depends on T001 and T009).
 - [ ] T013 [US2] Parse supported Codex model and tool usage sources with provenance, unknown values and non-duplicating aggregation in `src/benchmark_execution/usage.py` and `tests/benchmark_execution/test_usage.py` (PL-05; depends on T001, T002 and T009).
