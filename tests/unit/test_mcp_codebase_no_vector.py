@@ -1,4 +1,4 @@
-"""Unit tests verifying codebase-lsp server, health, and doctor have zero legacy vector imports."""
+"""Verify that codebase-lsp owns only Python language-server tools."""
 
 from __future__ import annotations
 
@@ -16,16 +16,11 @@ FORBIDDEN_TOKENS = (
 )
 
 
-def test_mcp_codebase_server_health_and_doctor_have_zero_index_imports() -> None:
-    """server.py, health.py, and doctor.py must not reference legacy vector index modules."""
-    for rel in (
-        "src/mcp_codebase/server.py",
-        "src/mcp_codebase/health.py",
-        "src/mcp_codebase/doctor.py",
-    ):
-        text = (REPO_ROOT / rel).read_text(encoding="utf-8")
-        for token in FORBIDDEN_TOKENS:
-            assert token not in text, f"{rel} still references {token!r}"
+def test_mcp_codebase_server_has_no_index_imports() -> None:
+    """The language server must not reference legacy vector index modules."""
+    text = (REPO_ROOT / "src/mcp_codebase/server.py").read_text(encoding="utf-8")
+    for token in FORBIDDEN_TOKENS:
+        assert token not in text
 
 
 def test_codebase_lsp_server_exposes_lsp_tools_without_vector_service(tmp_path: Path) -> None:
@@ -35,8 +30,4 @@ def test_codebase_lsp_server_exposes_lsp_tools_without_vector_service(tmp_path: 
 
     tools = asyncio.run(server.mcp.list_tools())
     tool_names = {tool.name for tool in tools}
-    assert "get_type" in tool_names
-    assert "get_diagnostics" in tool_names
-    assert "search_vector_index" not in tool_names
-    assert "refresh_vector_index" not in tool_names
-    assert "get_vector_index_status" not in tool_names
+    assert tool_names == {"get_type", "get_diagnostics"}

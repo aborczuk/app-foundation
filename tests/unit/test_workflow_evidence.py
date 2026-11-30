@@ -170,7 +170,7 @@ def test_validation_evidence_record_and_verify_roundtrip(tmp_path: Path) -> None
 
 
 def test_repo_local_tool_env_isolates_home_and_xdg_inside_repo(tmp_path: Path) -> None:
-    """repo_local_tool_env must route HOME, XDG_*, UV, Semble, and CGC into repo .codegraphcontext."""
+    """Keep validation and Semble caches isolated without a CGC database."""
     we = _load_workflow_evidence()
     repo = _init_sample_repo(tmp_path)
     base_env = {
@@ -182,23 +182,22 @@ def test_repo_local_tool_env_isolates_home_and_xdg_inside_repo(tmp_path: Path) -
     }
 
     isolated = we.repo_local_tool_env(repo, base_env=base_env)
-    cgc_root = (repo / ".codegraphcontext").resolve()
+    cache_root = (repo / ".codegraphcontext").resolve()
+    assert not (cache_root / "db").exists()
+    assert isolated.keys().isdisjoint(
+        {"CODEGRAPH_CONTEXT_DIR", "CODEGRAPH_DB_DIR", "KUZUDB_PATH", "FALKORDB_PATH"}
+    )
 
     for key in (
         "HOME",
         "XDG_CONFIG_HOME",
         "XDG_CACHE_HOME",
         "XDG_DATA_HOME",
-        "CODEGRAPH_CONTEXT_DIR",
-        "CODEGRAPH_DB_DIR",
-        "KUZUDB_PATH",
-        "FALKORDB_PATH",
-        "FALKORDB_SOCKET_PATH",
         "UV_CACHE_DIR",
         "SEMBLE_CACHE_LOCATION",
     ):
         value = Path(isolated[key]).resolve()
-        assert str(value).startswith(str(cgc_root)), f"{key}={value} escaped {cgc_root}"
+        assert value.is_relative_to(cache_root), f"{key}={value} escaped {cache_root}"
         assert "/Users/outside-user" not in str(value)
 
     assert Path(isolated["HOME"]).is_dir()

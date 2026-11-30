@@ -318,7 +318,6 @@ commands:
     - scripts/offline_qa.py
     - scripts/speckit_implement_docs.py
     - scripts/task_ledger.py
-    - scripts/cgc_safe_index.py
     artifacts: []
     emits:
     - event: implementation_completed

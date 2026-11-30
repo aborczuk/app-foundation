@@ -81,14 +81,18 @@
   },
   "mcpServers": {
     "codegraph": {
-      "command": "uv",
+      "command": "/Users/andreborczuk/app-foundation/node_modules/.bin/codegraph",
       "args": [
-        "run",
-        "cgc",
-        "mcp",
-        "start"
+        "serve",
+        "--mcp",
+        "--no-telemetry",
+        "--path",
+        "."
       ],
-      "cwd": "/Users/andreborczuk/app-foundation"
+      "cwd": "/Users/andreborczuk/app-foundation",
+      "env": {
+        "CODEGRAPH_MCP_TOOLS": "explore,search,callers,callees,impact,status"
+      }
     },
     "codebase-lsp": {
       "command": "uv",

@@ -22,10 +22,6 @@ CONFIG_FILES: tuple[str, ...] = (
     "pytest.ini",
 )
 LOCK_FILE = "uv.lock"
-IGNORE_DIRS_DEFAULT = (
-    "node_modules,venv,.venv,env,.env,dist,build,target,out,.git,.idea,.vscode,"
-    "__pycache__,.uv-cache,logs,shadow-runs"
-)
 
 
 @dataclass(frozen=True)
@@ -255,18 +251,17 @@ def repo_local_tool_env(
     *,
     base_env: Mapping[str, str] | None = None,
 ) -> dict[str, str]:
-    """Build a subprocess env isolating HOME, XDG_*, UV, Semble, and CGC inside the repo."""
+    """Keep validation and Semble subprocess caches inside the repo."""
     root = (repo_root or REPO_ROOT).resolve()
-    cgc_dir = root / ".codegraphcontext"
-    db_dir = cgc_dir / "db"
-    home_dir = cgc_dir / "home"
-    xdg_config = cgc_dir / "xdg" / "config"
-    xdg_cache = cgc_dir / "xdg" / "cache"
-    xdg_data = cgc_dir / "xdg" / "data"
-    uv_cache = cgc_dir / ".uv-cache"
-    semble_cache = cgc_dir / "semble-cache"
+    cache_root = root / ".codegraphcontext"
+    home_dir = cache_root / "home"
+    xdg_config = cache_root / "xdg" / "config"
+    xdg_cache = cache_root / "xdg" / "cache"
+    xdg_data = cache_root / "xdg" / "data"
+    uv_cache = cache_root / ".uv-cache"
+    semble_cache = cache_root / "semble-cache"
 
-    for directory in (cgc_dir, db_dir, home_dir, xdg_config, xdg_cache, xdg_data, uv_cache, semble_cache):
+    for directory in (home_dir, xdg_config, xdg_cache, xdg_data, uv_cache, semble_cache):
         directory.mkdir(parents=True, exist_ok=True)
 
     env = dict(os.environ if base_env is None else base_env)
@@ -274,13 +269,6 @@ def repo_local_tool_env(
     env["XDG_CONFIG_HOME"] = str(xdg_config)
     env["XDG_CACHE_HOME"] = str(xdg_cache)
     env["XDG_DATA_HOME"] = str(xdg_data)
-    env["CODEGRAPH_CONTEXT_DIR"] = str(cgc_dir)
-    env["CODEGRAPH_DB_DIR"] = str(db_dir)
-    env["DEFAULT_DATABASE"] = env.get("DEFAULT_DATABASE", "kuzudb")
-    env["KUZUDB_PATH"] = str(db_dir / "kuzudb")
-    env["FALKORDB_PATH"] = str(db_dir / "falkordb")
-    env["FALKORDB_SOCKET_PATH"] = str(db_dir / "falkordb.sock")
-    env["IGNORE_DIRS"] = env.get("IGNORE_DIRS", IGNORE_DIRS_DEFAULT)
     env["UV_CACHE_DIR"] = str(uv_cache)
     env["SEMBLE_CACHE_LOCATION"] = str(semble_cache)
     return env

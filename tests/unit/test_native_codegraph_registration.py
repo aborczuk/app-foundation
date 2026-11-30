@@ -1,5 +1,6 @@
 """Check the checked-in Codex launch contract for native CodeGraph."""
 
+import json
 import tomllib
 from pathlib import Path
 
@@ -17,3 +18,15 @@ def test_codex_launches_pinned_native_codegraph_for_the_checkout() -> None:
     assert set(registration["env"]["CODEGRAPH_MCP_TOOLS"].split(",")) == {
         "explore", "search", "callers", "callees", "impact", "status"
     }
+
+
+def test_claude_uses_the_same_native_codegraph_launch() -> None:
+    """Match Claude's graph backend and tools to the Codex registration."""
+    checkout = Path(__file__).resolve().parents[2]
+    with (checkout / ".codex/config.toml").open("rb") as config:
+        codex = tomllib.load(config)["mcp_servers"]["codegraph"]
+    settings = json.loads((checkout / ".claude/settings.json").read_text())
+    claude = settings["mcpServers"]["codegraph"]
+    for key in ("command", "args", "cwd"):
+        assert claude[key] == codex[key]
+    assert claude["env"]["CODEGRAPH_MCP_TOOLS"] == codex["env"]["CODEGRAPH_MCP_TOOLS"]
