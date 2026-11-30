@@ -34,8 +34,12 @@ The command cutover is therefore intentionally mixed: deterministic gates still 
 
 The `speckit-run` skill owns the continuation loop. A `direct_command_required`
 result transfers execution to the current agent using the returned feature and
-correlation ID. The command's finalize helper writes its runtime envelope under
-`.speckit/runtime/<phase>/<correlation_id>.json`. Submit that result with:
+correlation ID. The `/speckit.implement` task gate runs final acceptance and
+records `implementation_completed`. Continue from the ledger by invoking the
+driver for the feature without a phase override.
+
+When a command's finalize helper writes its runtime envelope under
+`.speckit/runtime/<phase>/<correlation_id>.json`, submit it with the following command.
 
 ```text
 uv run --no-sync python scripts/pipeline_driver.py --feature-id <feature_id> --phase <phase> --complete-command <correlation_id> --json

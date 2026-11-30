@@ -13,21 +13,17 @@ Execute implementation through script-owned preflight, task start, root-owned ta
 1. Resolve feature context and run task pre-implementation gate checks.
 2. Consume the next registered task from `.speckit/task-ledger.jsonl` and the matching `tasks.md` contract.
 3. Spawn and reuse one persistent `spawn_agent` QA subagent on `gpt-6-luna`.
-4. Implement one task at a time in the root agent, then hand the completed task to QA; route QA failures back into the same root-agent task loop before closeout.
-5. Run script-owned offline QA handoff and canonical ledger closeout only after the root agent has a QA-pass-worthy task result.
-6. If the task gate reports more open tasks, continue the same warm Codex session and reuse the same QA subagent on the next registered task.
-6. Update quickstart runbook + decision log via `scripts/speckit_implement_docs.py`.
-7. Preserve GitHub sync handoff via `/speckit.checkpoint Phase [N]` compact status line; do not emit a prose summary.
+4. Implement each story's tasks in order, then hand the completed story to QA. Apply review fixes in the root agent before closeout.
+5. Run script-owned offline QA, ledger closeout, documentation updates, and sync at the story boundary.
+6. If more work remains, continue in the same command agent and reuse the same QA subagent.
+7. Run the final task gate after the last task closes.
 
 ## Guidance
 
 ### 1. Setup + preflight
 
-1. Run:
-   - `.specify/scripts/python/check_prerequisites.py --json --require-tasks --include-tasks`
-2. Resolve:
-   - `FEATURE_DIR`
-   - `AVAILABLE_DOCS`
+1. For a `speckit.run` handoff, take `FEATURE_DIR` from `step_result.feature_dir`. Its basename is the implementation branch. For a direct invocation, use the requested feature or the feature for the current implementation branch.
+2. Before running branch-based prerequisites, check for a clean checkout. Switch to the named implementation branch, or create it from `main` if needed. Then run `.specify/scripts/python/check_prerequisites.py --json --require-tasks --include-tasks` and verify its `FEATURE_DIR` matches the requested feature.
 3. Run gate status:
    - `uv run --no-sync python3 scripts/speckit_gate_status.py --mode implement --feature-dir "$FEATURE_DIR" --json`
 4. Gate handling (required):
@@ -55,11 +51,6 @@ Context loading rule:
 - Read only the current task line from `tasks.md`, the relevant `plan.md` slice for that task's seam, and the exact code/doc seam to be changed.
 - Carry forward the active task's local context across adjacent work on the same seam.
 - Reread broader feature context only when the next task changes seam materially or when tests/QA contradict the current task-local model.
-
-Before task execution or handoff:
-- Ensure the implementation branch named after `FEATURE_DIR` is checked out or created from `main`.
-- Keep `specify` on `main`; branch creation belongs to the implement path, not the spec path.
-- If the current checkout is dirty, stop and ask the user to commit, stash, or discard the changes before branch checkout or task execution.
 
 ### 3. Story execution flow (required)
 
@@ -139,7 +130,7 @@ If script path is temporarily unavailable, preserve these outputs manually in `q
 
 ### 5. Completion
 
-Return completion payload to the runner/driver when:
+Implementation is complete when:
 - required tasks for current scope are closed
 - script-owned verification/QA paths passed
 - required documentation update is complete
@@ -147,7 +138,7 @@ Return completion payload to the runner/driver when:
 
 The task gate uses the task ledger as the source of truth for whether work is still open.
 
-The shared task gate owns the `implementation_completed` append for both entry points.
+The task gate records `implementation_completed`. When invoked by `speckit.run`, continue by calling the driver again for this feature without a phase override.
 
 ## Behavior rules
 

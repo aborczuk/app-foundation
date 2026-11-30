@@ -233,8 +233,9 @@ def _block_command_agent_owned_route(
     phase: str,
     correlation_id: str,
 ) -> dict[str, Any]:
-    """Return a deterministic block for routes that must run through the command agent."""
+    """Return the direct command and resolved feature scope for the current agent."""
     direct_command = f"/{command_id}"
+    feature_dir = _resolve_feature_dir(feature_id)
     return {
         "schema_version": "1.0.0",
         "ok": False,
@@ -246,6 +247,7 @@ def _block_command_agent_owned_route(
         "next_phase": phase,
         "debug_path": None,
         "feature_id": feature_id,
+        "feature_dir": str(feature_dir) if feature_dir is not None else None,
         "command_id": command_id,
         "direct_command": direct_command,
     }

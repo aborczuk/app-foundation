@@ -16,11 +16,11 @@ Repository maintainers receive resumable implementation progress and acceptance 
 
 ### User Story 1 - Start and resume implementation (Priority: P1)
 
-**Independent Test**: Dispatch from tasking, complete artifact analysis, and check the implementation invocation against the installed Codex CLI.
+**Independent Test**: Dispatch from tasking, complete artifact analysis, and verify that the driver hands implementation to the current command agent.
 
 1. Given tasking is complete, when the pipeline advances, then it requests analysis before implementation.
 2. Given analysis finds critical issues, when the operator advances the pipeline, then implementation waits for a passing analysis.
-3. Given analysis passes, when coding starts or resumes, then Codex accepts the invocation with workspace-scoped permissions.
+3. Given analysis passes, when `speckit.run` advances, then the current agent receives `/speckit.implement` and uses the registered task queue to start or resume work.
 
 ### User Story 2 - Review and sync a complete story (Priority: P1)
 
@@ -79,7 +79,7 @@ flowchart TD
 
 ### Functional Requirements
 
-- **FR-001**: Speckit MUST start and resume implementation using supported Codex arguments.
+- **FR-001**: The workflow manifest MUST route implementation to the command agent, which starts or resumes work through the registered task queue.
 - **FR-002**: Speckit MUST run cross-artifact analysis after tasking and block implementation on critical findings.
 - **FR-003**: Speckit MUST review and sync each story as a unit and preserve individual task evidence.
 - **FR-004**: Speckit MUST run all required story acceptance checks before recording implementation completion.
@@ -88,7 +88,7 @@ flowchart TD
 
 ## Success Criteria
 
-- **SC-001**: Both implementation invocation forms parse in the installed CLI, and critical findings block implementation.
+- **SC-001**: Critical findings block implementation, and a passing analysis yields a direct implementation handoff to the current agent.
 - **SC-002**: A two-task story records one independent QA review and one sync.
 - **SC-003**: A failing last-story check blocks completion, and a successful retry records exactly one completion event.
 

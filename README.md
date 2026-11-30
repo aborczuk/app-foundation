@@ -67,7 +67,7 @@ For small features (XS/S), the system automatically handles the "Linear Ledger C
 2. **Record Strategy**: Specify automatically projects the skipped phases (Research, Plan) into the ledger.
 3. **Tasking**: You enter the `solution` phase immediately. Run `edit_code task --add` to materialize HUDs, and the tasking step registers those tasks in `.speckit/task-ledger.jsonl`.
 4. **Analyze**: `speckit.run` dispatches cross-artifact analysis after tasking. The driver reads `analysis.md` and advances once the report has zero critical findings.
-5. **Implement**: Implement each story's tasks in order. Review and sync the story once, with separate ledger closeout for each task. Standalone setup and cleanup tasks use task-level closeout. The driver keeps one local Codex session across the queue and QA retries, with runner traces under `.speckit/runtime/implement/runner/`.
+5. **Implement**: `speckit.run` hands `/speckit.implement` to the current command agent. Implement each story's tasks in order and reuse one QA subagent to review stories. Sync once per story, with separate ledger closeout for each task. Standalone setup and cleanup tasks use task-level closeout.
 6. **Verify acceptance**: When the task queue closes, the implementation gate runs the complete story acceptance suite before recording `implementation_completed`.
 
 ### Combined Plan (`/speckit.plan`)

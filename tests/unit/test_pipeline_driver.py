@@ -14,6 +14,7 @@ from tests.support import build_step_result_envelope
 
 
 def _load_script_module(module_name: str, script_name: str):
+    """Load the driver module for an isolated test."""
     existing = sys.modules.get(module_name)
     if existing is not None:
         return existing
@@ -39,6 +40,7 @@ pipeline_driver_state = _load_script_module("pipeline_driver_state", "pipeline_d
 
 
 def _ledger_event(event: str, *, timestamp_utc: str, **fields: object) -> dict[str, object]:
+    """Build a sample pipeline ledger record."""
     payload: dict[str, object] = {
         "event": event,
         "feature_id": "019",
@@ -104,6 +106,7 @@ def _write_ledger_events(ledger_path: Path, events: list[dict[str, object]]) -> 
 
 def test_main_outputs_minimal_step_result(capsys) -> None:
     # dry-run + json: introspection mode, no execution, always returns 0 with structured output
+    """Check that the CLI emits a minimal step result."""
     exit_code = pipeline_driver.main(["--feature-id", "019", "--dry-run", "--json"])
     assert exit_code == 0
     payload = json.loads(capsys.readouterr().out.strip())
@@ -112,6 +115,7 @@ def test_main_outputs_minimal_step_result(capsys) -> None:
 
 
 def test_main_uses_ledger_feature_id_for_correlation_id(monkeypatch, capsys) -> None:
+    """Verify that the correlation ID uses the ledger feature ID."""
     monkeypatch.setattr(
         pipeline_driver,
         "resolve_phase_state",
@@ -128,6 +132,7 @@ def test_main_uses_ledger_feature_id_for_correlation_id(monkeypatch, capsys) -> 
     called: dict[str, str] = {}
 
     def _fake_build_correlation_id(feature_id: str, phase: str, **kwargs) -> str:
+        """Capture the feature and phase used to build the correlation ID."""
         called["feature_id"] = feature_id
         called["phase"] = phase
         return f"{feature_id}:{phase}"
@@ -147,6 +152,7 @@ def test_main_uses_ledger_feature_id_for_correlation_id(monkeypatch, capsys) -> 
 def test_main_generative_route_executes_handoff_adapter(
     monkeypatch, tmp_path: Path
 ) -> None:
+    """Verify that a generative route calls the handoff adapter."""
     monkeypatch.setattr(
         pipeline_driver,
         "resolve_phase_state",
@@ -185,6 +191,7 @@ def test_main_generative_route_executes_handoff_adapter(
         handoff_runner=None,
         **kwargs,
     ):
+        """Supply a handoff result without launching an agent."""
         called["feature_id"] = feature_id
         called["phase"] = phase
         called["correlation_id"] = correlation_id
@@ -238,6 +245,7 @@ def test_main_generative_route_executes_handoff_adapter(
         correlation_id,
         completion_marker=None,
     ):
+        """Simulate the artifact validation result for this scenario."""
         validation_called["artifact_path"] = str(artifact_path)
         validation_called["correlation_id"] = correlation_id
         validation_called["completion_marker"] = str(completion_marker)
@@ -251,6 +259,7 @@ def test_main_generative_route_executes_handoff_adapter(
     appended: dict[str, object] = {}
 
     def _fake_append_requested_pipeline_event(*, feature_id, phase, event_request, **kwargs):
+        """Simulate a failure to append the requested ledger event."""
         appended["feature_id"] = feature_id
         appended["phase"] = phase
         appended["event_request"] = dict(event_request)
@@ -296,6 +305,7 @@ def test_main_generative_route_executes_handoff_adapter(
 def test_main_generative_plan_requires_explicit_event_request(
     monkeypatch, tmp_path: Path
 ) -> None:
+    """Require an explicit event request to complete a generative plan."""
     monkeypatch.setattr(
         pipeline_driver,
         "resolve_phase_state",
@@ -376,6 +386,7 @@ def test_main_generative_plan_requires_explicit_event_request(
 
 
 def test_next_routing_skip_event_does_not_project_research_completion() -> None:
+    """Keep a routing skip from projecting research completion."""
     skip_event = pipeline_driver._next_routing_skip_event(
         {
             "phase": "specify",
@@ -392,6 +403,7 @@ def test_next_routing_skip_event_does_not_project_research_completion() -> None:
 
 
 def test_next_routing_skip_event_noops_for_combined_plan() -> None:
+    """Leave combined planning unchanged when a skip is proposed."""
     skip_event = pipeline_driver._next_routing_skip_event(
         {
             "phase": "research",
@@ -408,6 +420,7 @@ def test_next_routing_skip_event_noops_for_combined_plan() -> None:
 
 
 def test_next_routing_skip_event_does_not_auto_approve_plan() -> None:
+    """Keep a routing skip from approving the plan."""
     skip_event = pipeline_driver._next_routing_skip_event(
         {
             "phase": "plan",
@@ -425,6 +438,7 @@ def test_next_routing_skip_event_does_not_auto_approve_plan() -> None:
 
 
 def test_realize_routing_dry_run_is_noop(tmp_path: Path) -> None:
+    """Check that a dry run makes no routing changes."""
     spec_dir = _write_skip_routing_spec(tmp_path, research_route="skip", plan_profile="core")
     ledger_path = tmp_path / ".speckit" / "pipeline-ledger.jsonl"
     _write_ledger_events(
@@ -475,6 +489,7 @@ def test_realize_routing_dry_run_is_noop(tmp_path: Path) -> None:
 
 
 def test_realize_routing_is_noop_on_combined_plan_retry(tmp_path: Path) -> None:
+    """Keep a combined-plan retry from mutating routing state."""
     spec_dir = _write_skip_routing_spec(tmp_path, research_route="skip", plan_profile="core")
     ledger_path = tmp_path / ".speckit" / "pipeline-ledger.jsonl"
     _write_ledger_events(
@@ -533,6 +548,7 @@ def test_realize_routing_is_noop_on_combined_plan_retry(tmp_path: Path) -> None:
 
 
 def test_realize_routing_does_not_append_plan_approval_after_combined_plan(tmp_path: Path) -> None:
+    """Keep combined planning from appending an automatic approval."""
     spec_dir = _write_skip_routing_spec(tmp_path, research_route="required", plan_profile="skip")
     ledger_path = tmp_path / ".speckit" / "pipeline-ledger.jsonl"
     _write_ledger_events(
@@ -598,6 +614,7 @@ def test_realize_routing_does_not_append_plan_approval_after_combined_plan(tmp_p
 
 
 def test_main_generative_route_blocks_when_artifact_validation_fails(monkeypatch) -> None:
+    """Block a generative route when artifact validation fails."""
     monkeypatch.setattr(
         pipeline_driver,
         "resolve_phase_state",
@@ -660,6 +677,7 @@ def test_main_generative_route_blocks_when_artifact_validation_fails(monkeypatch
 
 
 def test_main_generative_route_errors_when_pipeline_event_append_fails(monkeypatch) -> None:
+    """Surface pipeline event append failures from a generative route."""
     monkeypatch.setattr(
         pipeline_driver,
         "resolve_phase_state",
@@ -722,6 +740,7 @@ def test_main_generative_route_errors_when_pipeline_event_append_fails(monkeypat
 
 
 def test_append_pipeline_success_event_requires_validated_success(monkeypatch, tmp_path: Path) -> None:
+    """Require validated success before appending a pipeline event."""
     artifact_path = tmp_path / "plan.md"
     artifact_path.write_text("# Plan\n## Summary\nGenerated content\n", encoding="utf-8")
 
@@ -776,6 +795,7 @@ def test_append_pipeline_success_event_requires_validated_success(monkeypatch, t
         correlation_id,
         completion_marker=None,
     ):
+        """Capture the artifact validation result for the success event."""
         validation_calls.append((str(artifact_path_arg), correlation_id, completion_marker))
         return {
             "schema_version": "1.0.0",
@@ -796,6 +816,7 @@ def test_append_pipeline_success_event_requires_validated_success(monkeypatch, t
     )
 
     def _fake_append_pipeline_success_event(**kwargs):
+        """Capture the request to append the pipeline success event."""
         append_called["value"] = True
         return {"ok": True, "appended": True, "event": "plan_started"}
 
@@ -819,6 +840,7 @@ def test_append_pipeline_success_event_requires_validated_success(monkeypatch, t
 def test_idempotent_terminal_event_retry(
     monkeypatch, tmp_path: Path
 ) -> None:
+    """Keep a retry from duplicating a terminal ledger event."""
     ledger_path = tmp_path / "pipeline-ledger.jsonl"
     original_ledger = (
         json.dumps(
@@ -864,6 +886,7 @@ def test_idempotent_terminal_event_retry(
 
 
 def test_build_correlation_id_uses_explicit_run_scope() -> None:
+    """Use the explicit run scope in the correlation ID."""
     correlation_id = pipeline_driver.build_correlation_id(
         "019",
         "speckit.plan",
@@ -873,6 +896,7 @@ def test_build_correlation_id_uses_explicit_run_scope() -> None:
 
 
 def test_build_correlation_id_uses_timestamp_when_run_scope_missing() -> None:
+    """Use a timestamp in the absence of a run scope."""
     correlation_id = pipeline_driver.build_correlation_id(
         "019",
         "speckit.plan",
@@ -882,6 +906,7 @@ def test_build_correlation_id_uses_timestamp_when_run_scope_missing() -> None:
 
 
 def test_run_step_routes_success_envelope() -> None:
+    """Route a successful child step result."""
     correlation_id = "run-019-success"
     command = [
         sys.executable,
@@ -907,6 +932,7 @@ def test_run_step_routes_success_envelope() -> None:
 
 
 def test_run_step_routes_blocked_envelope() -> None:
+    """Route a blocked child step result."""
     correlation_id = "run-019-blocked"
     command = [
         sys.executable,
@@ -964,6 +990,7 @@ def test_specify_bootstrap_passes_its_correlation_id(monkeypatch: pytest.MonkeyP
     captured_kwargs: dict[str, object] = {}
 
     def fake_run_step(command: list[str], **kwargs: object) -> dict[str, object]:
+        """Return the child step result for this test."""
         captured_command.extend(command)
         captured_kwargs.update(kwargs)
         return {"ok": True, "exit_code": 0}
@@ -982,6 +1009,7 @@ def test_specify_bootstrap_passes_its_correlation_id(monkeypatch: pytest.MonkeyP
 
 
 def test_run_step_timeout_routes_runtime_failure(tmp_path: Path) -> None:
+    """Report a child timeout as a runtime failure."""
     sidecar_dir = tmp_path / "runtime-failures"
     result = pipeline_driver.run_step(
         [sys.executable, "-c", "import time; time.sleep(2)"],
@@ -998,6 +1026,7 @@ def test_run_step_timeout_routes_runtime_failure(tmp_path: Path) -> None:
 
 
 def test_run_step_invalid_json_persists_runtime_sidecar(tmp_path: Path) -> None:
+    """Persist diagnostics for invalid child JSON."""
     sidecar_dir = tmp_path / "runtime-failures"
     command = [
         sys.executable,
@@ -1023,6 +1052,7 @@ def test_run_step_invalid_json_persists_runtime_sidecar(tmp_path: Path) -> None:
 
 
 def test_run_step_rejects_partial_step_result_envelope(tmp_path: Path) -> None:
+    """Reject an incomplete child step result."""
     correlation_id = "run-019-partial"
     command = [
         sys.executable,
@@ -1054,6 +1084,7 @@ def test_run_step_rejects_partial_step_result_envelope(tmp_path: Path) -> None:
 
 
 def test_run_step_routes_error_envelope_without_sidecar(tmp_path: Path) -> None:
+    """Route a valid child error result without a runtime sidecar."""
     sidecar_dir = tmp_path / "runtime-failures"
     correlation_id = "run-019-error"
     payload = build_step_result_envelope(
@@ -1087,6 +1118,7 @@ def test_run_step_routes_error_envelope_without_sidecar(tmp_path: Path) -> None:
 
 
 def test_run_step_rejects_error_envelope_without_debug_path(tmp_path: Path) -> None:
+    """Reject an error result with no debug path."""
     sidecar_dir = tmp_path / "runtime-failures"
     correlation_id = "run-019-error-missing-debug"
     payload = build_step_result_envelope(
@@ -1133,6 +1165,7 @@ def test_parse_step_result_rejects_success_envelope_without_next_phase() -> None
 
 
 def test_normalize_driver_mode_aliases() -> None:
+    """Normalize supported driver mode aliases."""
     assert pipeline_driver_contracts.normalize_driver_mode(None) == "legacy"
     assert pipeline_driver_contracts.normalize_driver_mode("script") == "deterministic"
     assert pipeline_driver_contracts.normalize_driver_mode("llm") == "generative"
@@ -1140,11 +1173,13 @@ def test_normalize_driver_mode_aliases() -> None:
 
 
 def test_normalize_driver_mode_rejects_unknown_value() -> None:
+    """Reject an unknown driver mode."""
     with pytest.raises(ValueError):
         pipeline_driver_contracts.normalize_driver_mode("unsupported-mode")
 
 
 def test_load_driver_routes_normalizes_mode_and_script_path(tmp_path: Path) -> None:
+    """Normalize mode and script path when reading the manifest."""
     manifest_path = tmp_path / "command-manifest.yaml"
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
     manifest_path.write_text(
@@ -1185,6 +1220,7 @@ def test_load_driver_routes_normalizes_mode_and_script_path(tmp_path: Path) -> N
 
 
 def test_load_driver_routes_preserves_route_and_emit_metadata(tmp_path: Path) -> None:
+    """Preserve route and event emission metadata from the manifest."""
     manifest_path = tmp_path / "command-manifest.yaml"
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
     manifest_path.write_text(
@@ -1238,6 +1274,7 @@ def test_load_driver_routes_preserves_route_and_emit_metadata(tmp_path: Path) ->
 
 
 def test_load_driver_routes_rejects_conflicting_mode_definitions(tmp_path: Path) -> None:
+    """Reject conflicting declarations of a route mode."""
     manifest_path = tmp_path / "command-manifest.yaml"
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
     manifest_path.write_text(
@@ -1260,6 +1297,7 @@ def test_load_driver_routes_rejects_conflicting_mode_definitions(tmp_path: Path)
 
 
 def test_load_driver_routes_rejects_blank_required_fields(tmp_path: Path) -> None:
+    """Reject blank required route fields."""
     manifest_path = tmp_path / "command-manifest.yaml"
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
     manifest_path.write_text(
@@ -1283,6 +1321,7 @@ def test_load_driver_routes_rejects_blank_required_fields(tmp_path: Path) -> Non
 
 
 def test_acquire_feature_lock_blocks_active_other_owner(tmp_path: Path) -> None:
+    """Keep a second owner from acquiring an active feature lock."""
     lock_dir = tmp_path / "locks"
     now = datetime(2026, 4, 10, tzinfo=timezone.utc)
 
@@ -1308,6 +1347,7 @@ def test_acquire_feature_lock_blocks_active_other_owner(tmp_path: Path) -> None:
 
 
 def test_acquire_feature_lock_replaces_stale_owner(tmp_path: Path) -> None:
+    """Allow a new owner to replace a stale feature lock."""
     lock_dir = tmp_path / "locks"
     now = datetime(2026, 4, 10, tzinfo=timezone.utc)
 
@@ -1333,6 +1373,7 @@ def test_acquire_feature_lock_replaces_stale_owner(tmp_path: Path) -> None:
 
 
 def test_acquire_feature_lock_reuses_same_owner_after_stale_expiry(tmp_path: Path) -> None:
+    """Allow the original owner to reacquire an expired feature lock."""
     lock_dir = tmp_path / "locks"
     now = datetime(2026, 4, 10, tzinfo=timezone.utc)
 
@@ -1360,6 +1401,7 @@ def test_acquire_feature_lock_reuses_same_owner_after_stale_expiry(tmp_path: Pat
 
 
 def test_release_feature_lock_requires_owner_unless_stale(tmp_path: Path) -> None:
+    """Require ownership to release a feature lock that is still active."""
     lock_dir = tmp_path / "locks"
     now = datetime(2026, 4, 10, tzinfo=timezone.utc)
 
@@ -1430,6 +1472,7 @@ def test_resolve_phase_state_prefers_ledger_authority(tmp_path: Path) -> None:
 
 
 def test_resolve_phase_state_ignores_stale_blocked_flag(tmp_path: Path) -> None:
+    """Ignore an outdated blocked flag during phase resolution."""
     ledger_path = tmp_path / "pipeline-ledger.jsonl"
     events = [
         _ledger_event("backlog_registered", timestamp_utc="2026-04-10T00:00:00Z"),
@@ -1628,6 +1671,7 @@ def test_resolve_phase_state_bootstraps_empty_ledgers_into_specify(tmp_path: Pat
 
 
 def test_resolve_phase_state_falls_back_to_numeric_prefix_for_slug(tmp_path: Path) -> None:
+    """Resolve a feature slug by numeric prefix when necessary."""
     ledger_path = tmp_path / "pipeline-ledger.jsonl"
     events = [
         {
@@ -1663,6 +1707,7 @@ def test_resolve_phase_state_falls_back_to_numeric_prefix_for_slug(tmp_path: Pat
 
 
 def test_resolve_phase_state_flags_missing_required_artifact(tmp_path: Path) -> None:
+    """Report a missing artifact required for the current phase."""
     ledger_path = tmp_path / "pipeline-ledger.jsonl"
     events = [
         _ledger_event("backlog_registered", timestamp_utc="2026-04-10T00:00:00Z"),
@@ -1692,6 +1737,7 @@ def test_resolve_phase_state_flags_missing_required_artifact(tmp_path: Path) -> 
 
 
 def test_main_rejects_requested_phase_mismatch(monkeypatch, capsys) -> None:
+    """Reject a requested phase that conflicts with the ledger."""
     monkeypatch.setattr(
         pipeline_driver,
         "resolve_phase_state",
@@ -1721,6 +1767,7 @@ def test_main_rejects_requested_phase_mismatch(monkeypatch, capsys) -> None:
 
 
 def test_main_allows_requested_phase_rerun(monkeypatch, capsys) -> None:
+    """Permit an explicit rerun of a supported phase."""
     monkeypatch.setattr(
         pipeline_driver,
         "resolve_phase_state",
@@ -1750,6 +1797,7 @@ def test_main_allows_requested_phase_rerun(monkeypatch, capsys) -> None:
 
 
 def test_main_bootstraps_description_requests(monkeypatch, capsys) -> None:
+    """Bootstrap a new feature from a description."""
     called: dict[str, object] = {}
     append_called: dict[str, object] = {}
 
@@ -1761,6 +1809,7 @@ def test_main_bootstraps_description_requests(monkeypatch, capsys) -> None:
         allow_correlation_mismatch=False,
         **kwargs,
     ) -> dict[str, object]:
+        """Return a simulated child result for the feature bootstrap."""
         called["command"] = list(command)
         called["timeout_seconds"] = timeout_seconds
         called["correlation_id"] = correlation_id
@@ -1821,6 +1870,7 @@ def test_main_bootstraps_description_requests(monkeypatch, capsys) -> None:
 
 
 def test_main_blocks_command_agent_owned_implement_route(monkeypatch) -> None:
+    """Return the current-agent handoff for an implementation route."""
     monkeypatch.setattr(
         pipeline_driver,
         "resolve_phase_state",
@@ -1870,6 +1920,7 @@ def test_main_blocks_command_agent_owned_implement_route(monkeypatch) -> None:
     observed: dict[str, object] = {}
 
     def _capture_status(step_result):  # noqa: ANN001
+        """Capture the status result emitted by the driver."""
         observed["step_result"] = dict(step_result)
 
     monkeypatch.setattr(pipeline_driver, "emit_human_status", _capture_status)
@@ -1946,6 +1997,7 @@ def test_main_passes_context_to_specify_step(monkeypatch) -> None:
     observed: dict[str, object] = {}
 
     def _fake_run_step(command, *, timeout_seconds, correlation_id, **kwargs):  # noqa: ANN001
+        """Return the child step result for this routing test."""
         observed["command"] = list(command)
         observed["timeout_seconds"] = timeout_seconds
         observed["correlation_id"] = correlation_id
@@ -1985,6 +2037,7 @@ def test_main_passes_context_to_specify_step(monkeypatch) -> None:
 
 
 def test_main_passes_context_to_solution_handoff(monkeypatch, tmp_path: Path) -> None:
+    """Pass the feature context to the solution handoff."""
     monkeypatch.setattr(
         pipeline_driver,
         "resolve_phase_state",
@@ -2036,6 +2089,7 @@ def test_main_passes_context_to_solution_handoff(monkeypatch, tmp_path: Path) ->
     observed: dict[str, object] = {}
 
     def _fake_run_handoff(handoff, *, feature_id, phase, correlation_id, **kwargs):  # noqa: ANN001
+        """Capture the arguments of the generated command handoff."""
         observed["feature_id"] = feature_id
         observed["phase"] = phase
         observed["correlation_id"] = correlation_id
@@ -2108,6 +2162,7 @@ def test_main_passes_context_to_solution_handoff(monkeypatch, tmp_path: Path) ->
 def test_main_generative_solution_requires_explicit_event_request(
     monkeypatch, tmp_path: Path
 ) -> None:
+    """Require an explicit event request to complete solution generation."""
     monkeypatch.setattr(
         pipeline_driver,
         "resolve_phase_state",
@@ -2187,6 +2242,7 @@ def test_main_generative_solution_requires_explicit_event_request(
 
 
 def test_main_rejects_invalid_phase_input(monkeypatch, capsys) -> None:
+    """Reject an invalid phase on the command line."""
     monkeypatch.setattr(
         pipeline_driver,
         "resolve_phase_state",
@@ -2216,6 +2272,7 @@ def test_main_rejects_invalid_phase_input(monkeypatch, capsys) -> None:
 
 
 def test_resolve_phase_state_allows_earlier_hint_without_drift(tmp_path: Path) -> None:
+    """Allow an earlier phase hint without reporting phase drift."""
     ledger_path = tmp_path / "pipeline-ledger.jsonl"
     events = [
         _ledger_event("backlog_registered", timestamp_utc="2026-04-10T00:00:00Z"),
@@ -2315,6 +2372,7 @@ def test_handoff_contract_requires_all_fields() -> None:
 
 
 def test_resolve_step_mapping_routes_deterministic_phase(tmp_path: Path) -> None:
+    """Resolve a deterministic phase to its script."""
     manifest_path = tmp_path / "command-manifest.yaml"
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
     manifest_path.write_text(
@@ -2354,6 +2412,7 @@ def test_resolve_step_mapping_routes_deterministic_phase(tmp_path: Path) -> None
 def test_resolve_step_mapping_defaults_canonical_trigger_for_driver_managed_route(
     tmp_path: Path,
 ) -> None:
+    """Default the trigger for a driver-managed manifest route."""
     manifest_path = tmp_path / "command-manifest.yaml"
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
     manifest_path.write_text(
@@ -2385,6 +2444,7 @@ def test_resolve_step_mapping_defaults_canonical_trigger_for_driver_managed_rout
 
 
 def test_resolve_step_mapping_creates_generative_handoff(tmp_path: Path) -> None:
+    """Build a handoff for a generative manifest route."""
     manifest_path = tmp_path / "command-manifest.yaml"
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
     manifest_path.write_text(
@@ -2423,6 +2483,7 @@ def test_resolve_step_mapping_creates_generative_handoff(tmp_path: Path) -> None
 
 
 def test_resolve_step_mapping_fallback_legacy_when_missing(tmp_path: Path) -> None:
+    """Use the legacy route when the manifest has no matching mapping."""
     manifest_path = tmp_path / "command-manifest.yaml"
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
     manifest_path.write_text("commands: {}\n", encoding="utf-8")
@@ -2437,6 +2498,7 @@ def test_resolve_step_mapping_fallback_legacy_when_missing(tmp_path: Path) -> No
 
 
 def test_route_legacy_step_returns_blocked_state() -> None:
+    """Return a blocked result for a legacy route."""
     mapping_result = {
         "type": "legacy",
         "command_id": "speckit.plan",
@@ -2461,6 +2523,7 @@ def test_route_legacy_step_returns_blocked_state() -> None:
 
 
 def test_route_legacy_step_uses_mapping_reason() -> None:
+    """Expose the reason declared on a legacy route."""
     mapping_result = {
         "type": "legacy",
         "command_id": "speckit.research",
@@ -2479,6 +2542,7 @@ def test_route_legacy_step_uses_mapping_reason() -> None:
 
 
 def test_validate_generated_artifact_succeeds_with_valid_content(tmp_path: Path) -> None:
+    """Accept a generated artifact containing valid content."""
     artifact = tmp_path / "plan.md"
     artifact.write_text("# Plan\n\nThis is a valid plan.\n", encoding="utf-8")
 
@@ -2490,6 +2554,7 @@ def test_validate_generated_artifact_succeeds_with_valid_content(tmp_path: Path)
 
 
 def test_validate_generated_artifact_fails_when_missing(tmp_path: Path) -> None:
+    """Reject a missing generated artifact."""
     artifact = tmp_path / "missing.md"
 
     result = pipeline_driver.validate_generated_artifact(
@@ -2503,6 +2568,7 @@ def test_validate_generated_artifact_fails_when_missing(tmp_path: Path) -> None:
 
 
 def test_validate_generated_artifact_fails_when_empty(tmp_path: Path) -> None:
+    """Reject an empty generated artifact."""
     artifact = tmp_path / "empty.md"
     artifact.write_text("", encoding="utf-8")
 
@@ -2515,6 +2581,7 @@ def test_validate_generated_artifact_fails_when_empty(tmp_path: Path) -> None:
 
 
 def test_run_generative_handoff_executes_runner_and_captures_metadata(tmp_path: Path) -> None:
+    """Run the generative adapter and capture its metadata."""
     artifact_path = tmp_path / "plan.md"
     runner_script = tmp_path / "runner.py"
     runner_script.write_text(
@@ -2561,6 +2628,7 @@ def test_run_generative_handoff_executes_runner_and_captures_metadata(tmp_path: 
 
 
 def test_run_generative_handoff_fails_when_runner_not_configured(tmp_path: Path) -> None:
+    """Report a missing runner configuration."""
     handoff = {
         "handoff_id": "handoff-no-runner",
         "step_name": "speckit.plan",
@@ -2620,10 +2688,12 @@ def test_resolve_step_mapping_uses_real_manifest() -> None:
     assert routes["speckit.run"]["mode"] == "deterministic"
     assert routes["speckit.run"]["script_path"]
     assert routes["speckit.tasking"]["mode"] != "legacy"
-    assert routes["speckit.implement"]["mode"] == "deterministic"
-    assert routes["speckit.implement"]["script_path"] == str(
-        (manifest_path.parent / "scripts" / "speckit_implement_step.py").resolve()
-    )
+    mirror_path = manifest_path.parent / ".specify" / manifest_path.name
+    for route_manifest in (manifest_path, mirror_path):
+        implementation = pipeline_driver.resolve_step_mapping("implement", manifest_path=route_manifest)
+        assert implementation["type"] == "generative"
+        assert implementation["route"]["execution_owner"] == "command_agent"
+        assert not implementation["route"].get("script_path")
     assert routes["speckit.solution"]["mode"] == "generative"
     assert routes["speckit.solution"]["script_path"] == str(
         (manifest_path.parent / "scripts" / "speckit_solution_step.py").resolve()
@@ -2631,6 +2701,7 @@ def test_resolve_step_mapping_uses_real_manifest() -> None:
 
 
 def test_validate_generated_artifact_checks_completion_marker(tmp_path: Path) -> None:
+    """Check the completion marker in a generated artifact."""
     artifact = tmp_path / "plan.md"
     artifact.write_text("# Plan\nSome content", encoding="utf-8")
 

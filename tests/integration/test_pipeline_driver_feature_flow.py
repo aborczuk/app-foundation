@@ -132,7 +132,7 @@ pipeline_driver_contracts = _load_script_module(
 
 
 def test_analysis_completion_reads_report(tmp_path: Path, monkeypatch, capsys) -> None:
-    """Dispatch analysis after tasking and admit implement only after disk validation."""
+    """Validate analysis on disk before handing implementation to the current agent."""
     root = Path(__file__).resolve().parents[2]
     (tmp_path / ".speckit").mkdir()
     shutil.copyfile(root / "command-manifest.yaml", tmp_path / "command-manifest.yaml")
@@ -164,9 +164,25 @@ def test_analysis_completion_reads_report(tmp_path: Path, monkeypatch, capsys) -
         result = json.loads(capsys.readouterr().out)["step_result"]
         if count:
             assert result["reasons"] == ["analysis_critical_findings"]
+            assert pipeline_driver.main([*options, "--phase", "implement"]) == 1
+            blocked = json.loads(capsys.readouterr().out)["step_result"]
+            assert blocked["gate"] == "phase_drift"
         else:
             assert result["pipeline_event"] == "analysis_completed"
             assert result["next_phase"] == "implement"
+
+    assert pipeline_driver.main(options) == 1
+    blocked = json.loads(capsys.readouterr().out)["step_result"]
+    assert blocked["gate"] == "approval_required"
+
+    approved = [*options, "--approval-token", "security_sensitive_migration:test-fixture"]
+    assert pipeline_driver.main([*approved, "--handoff-runner", str(tmp_path / "missing-runner")]) == 1
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["step_result"]["gate"] == "direct_command_required"
+    assert payload["step_result"]["direct_command"] == "/speckit.implement"
+    assert payload["step_result"]["feature_id"] == "123"
+    assert payload["step_result"]["feature_dir"] == str(feature_dir)
+    assert payload["phase_state"]["last_event"] == "analysis_completed"
 
 
 def test_final_acceptance_requires_every_story_to_pass(tmp_path: Path) -> None:

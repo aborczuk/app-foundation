@@ -66,14 +66,7 @@ For exact matrix and event semantics, use `constitution.md`.
 6. Script-owned validation, ledgers, and closeout helpers remain authoritative after LLM work.
 7. Pipeline event is appended and validated through `scripts/pipeline_ledger.py`.
 
-Important `implement` exception:
-
-- `speckit.implement` is a generative route.
-- The `/speckit.implement` command agent itself orchestrates the persistent builder and QA subagents.
-- The builder prompt comes from `.claude/commands/speckit.implement.md`.
-- The QA prompt comes from `.claude/commands/speckit.qa.md`.
-- Script-owned helpers still own offline QA, task closeout, docs updates, and task-gate continuation.
-- `scripts/speckit_implement_step.py` and `scripts/speckit_codex_handoff_runner.py` are not the orchestration authority for `implement`.
+The manifest routes `speckit.implement` to the current command agent. The agent implements tasks in order and reuses one QA subagent to review complete stories. The story closeout helper records task evidence, updates docs, and syncs the story. The final task gate runs every required acceptance suite and records `implementation_completed`. The next `speckit.run` dispatch reads that event from the ledger.
 
 ## Artifact Generation Model
 
