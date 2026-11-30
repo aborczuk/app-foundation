@@ -49,7 +49,7 @@ def _task(root: Path, name: str) -> Path:
 
 
 def test_foundation_passes_native_codex_settings_and_portable_hooks(tmp_path: Path) -> None:
-    """Apply the shipped foundation hooks and limits through Harbor's Codex config."""
+    """Use the preinstalled toolchain in every arm and apply only selected settings."""
     profile_directory = Path(__file__).resolve().parents[2] / "config"
     catalog = load_profiles(profile_directory / "benchmark_profiles.example.yaml")
     catalog = ProfileCatalog.model_validate({**catalog.model_dump(), "runtime_root": "/opt/shared runtime"})
@@ -58,7 +58,10 @@ def test_foundation_passes_native_codex_settings_and_portable_hooks(tmp_path: Pa
     base = build_harbor_config(catalog, "baseline", tasks, **options)["agents"][0]
     full = build_harbor_config(catalog, "foundation", tasks, **options)["agents"][0]
     reduced = build_harbor_config(catalog, "foundation-minus-semble", tasks, **options)["agents"][0]
+    hooks_only = build_harbor_config(catalog, "hooks-and-limits", tasks, **options)["agents"][0]
 
+    for agent in (base, full, reduced, hooks_only):
+        assert agent["kwargs"]["skip_install"] is True
     assert "config" not in base["kwargs"]
     assert "dangerously_bypass_hook_trust" not in base["kwargs"]
     config = full["kwargs"]["config"]
@@ -75,6 +78,8 @@ def test_foundation_passes_native_codex_settings_and_portable_hooks(tmp_path: Pa
     assert config["hooks"]["PostToolUse"][0]["hooks"][0]["command"].endswith("'/opt/shared runtime/scripts/hook_posttool_edit_validation.py'")
     assert all(server["args"][2] == "/opt/shared runtime" for server in full["mcp_servers"])
     assert reduced["kwargs"] == full["kwargs"]
+    assert hooks_only["kwargs"] == full["kwargs"]
+    assert hooks_only["mcp_servers"] == []
 
 
 def test_maps_identical_tasks_to_distinct_variants(tmp_path: Path) -> None:

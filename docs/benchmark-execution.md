@@ -10,7 +10,7 @@ Run a Harbor task with the same verifier and starting image under multiple Codex
 | --- | --- |
 | Benchmark operator | The installed `benchmark-run` command calls `benchmark_execution.cli.main` to load the catalog, run the tasks, save one bundle per task, and optionally export those bundles. |
 | Trial coordinator | `benchmark_execution.runner.run_batch` limits concurrency to the profile setting. `_resolve_harbor` checks the CLI version and `_launch_attempt` owns a local Harbor subprocess, its output directory, the outer deadline and W3C trace propagation. `harbor_adapter.build_harbor_config` binds task paths, agent options and the Docker environment. |
-| Docker and Harbor | Harbor 0.27.0 uses the Docker daemon for isolation. Its `harbor.agents.installed.codex.Codex.install` installs the pinned Codex CLI and `Codex.run` executes it. Harbor captures the agent artifacts and runs the task verifier. |
+| Docker and Harbor | Harbor 0.27.0 uses Docker for isolation. `BaseInstalledAgent.setup` honors `skip_install` and still calls `Codex.configure` for each trial. `Codex.run` executes the CLI, and Harbor captures the agent artifacts and runs the verifier. |
 | Codex and MCP | Each container has its own Codex session. Profile MCP servers use stdio, with `semble --content all`, `cgc mcp start` and `python -m mcp_codebase` in the example foundation profile. The image supplies the server executables and dependencies. |
 | Collection and export | `benchmark_execution.results.collect_result` reads Harbor and Codex artifacts. `benchmark_execution.runner.export_persisted_attempt` runs a separate bounded Python process whose `benchmark_execution.langfuse_export.export_result` submits the OpenTelemetry trace and associated scores over HTTP. |
 
@@ -27,11 +27,23 @@ The example catalog selects `openai/gpt-6.2-sol` with medium reasoning and pins 
    docker info
    ```
 
-2. Select a trusted local task directory with `task.toml`, an instruction, a known starting repository or image and an independent verifier. Use a binary `reward` of `1` for pass or `0` for fail. Build or pull the same image for all compared profiles. Prepare the runtime as described below before running profiles that select it.
-3. Supply model access through the Harbor runtime environment. For OpenAI API access, use `OPENAI_API_KEY`. For an explicitly authorized Codex login in a trusted local Docker trial, set `CODEX_AUTH_JSON_PATH` to the host login file. Keep keys and auth file contents out of the task, catalog, image and commands you share. Allow the container to reach the model and any package host needed for agent setup.
-4. Run one isolated trial with the CLI below to verify startup. Check the verifier artifact, the resolved model and the container CLI version in the Harbor artifacts before running a batch. Use a new run ID for the measured run.
+2. Select a trusted local task directory with `task.toml`, an instruction, a known starting repository or image and an independent verifier. Use a binary `reward` of `1` for pass or `0` for fail. Prepare one image with the pinned toolchain below for all compared profiles.
+3. Supply model access through the Harbor runtime environment. For OpenAI API access, use `OPENAI_API_KEY`. For an explicitly authorized Codex login in a trusted local Docker trial, set `CODEX_AUTH_JSON_PATH` to the host login file. Keep keys and auth file contents out of the task, catalog, image and commands you share. Allow the container to reach the model.
+4. Run one isolated trial with the CLI below to verify startup. Check the verifier artifact, resolved model and container CLI version. Confirm the trial log has no agent installation commands. Use a new run ID for the measured run.
 
-Docker layers may be cached on the host. Every task starts a new Harbor job, container and Codex session with its own trace. The MCP processes belong to that session. Index, dependency and provider prompt cache reuse varies by backend. Cold starts can include a pull or build, container creation, Codex installation, MCP activation and the first model request. Use `environment_setup`, `agent_setup` and `agent_execution` to tell which interval grew.
+Docker layers may be cached on the host. Every task starts a new Harbor job, container and Codex session with its own trace. The MCP processes belong to that session. Index and provider prompt cache reuse varies by backend. Cold starts can include a pull, container creation, agent configuration, MCP activation and the first model request. Use `environment_setup`, `agent_setup` and `agent_execution` to identify the slow interval. For profile comparisons, inspect `agent_execution` alongside the end-to-end wall time.
+
+### Pinned Codex toolchain
+
+Extend a GNU/Linux task image with [benchmark-codex.Dockerfile](../config/benchmark-codex.Dockerfile). The toolchain stage pins Codex 0.171.0, Node 22.22.0 with its bundled npm, and Debian's ripgrep package. The task base supplies its system libraries and task dependencies. The build checks that the copied tools work in the final image.
+
+```sh
+docker build --file config/benchmark-codex.Dockerfile \
+  --build-arg TASK_BASE_IMAGE="$TASK_BASE_IMAGE" \
+  --tag benchmark-task:codex-0.171.0 config
+```
+
+Set `environment.docker_image` in the task's `task.toml` to the resulting image. Use the same image ID or registry digest for the control and variant. Set `preinstalled_agent: true` once in the profile catalog, as in the example. This sets Harbor's `skip_install` for every profile. Harbor still prepares per-trial credentials and configuration and records the installed CLI version. Catalogs without this setting use Harbor's normal install flow.
 
 ### Foundation runtime in the task image
 
@@ -43,7 +55,7 @@ The example's `codex-runtime` component supplies the Codex compaction threshold 
 
 ## Run and compare profiles
 
-Set `TASK_DIR` to the absolute path of the Harbor task. Start with the baseline and foundation profiles. After installation, `benchmark-run` can be called from any directory with paths to your own catalog, tasks, and output directory.
+Set `TASK_DIR` to the absolute path of the Harbor task. Use `baseline` and `hooks-and-limits` to measure the Codex hooks and token settings together, or select `foundation` for the full set of components. After installation, `benchmark-run` can be called from any directory with paths to your own catalog, tasks, and output directory.
 
 ```sh
 uv run --no-sync benchmark-run \
@@ -51,7 +63,7 @@ uv run --no-sync benchmark-run \
   --task "$TASK_DIR" --output-dir ./benchmark-runs --run-id invoice-001
 
 uv run --no-sync benchmark-run \
-  --config config/benchmark_profiles.example.yaml --profile foundation \
+  --config config/benchmark_profiles.example.yaml --profile hooks-and-limits \
   --task "$TASK_DIR" --output-dir ./benchmark-runs --run-id invoice-001
 ```
 

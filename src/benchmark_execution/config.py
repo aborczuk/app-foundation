@@ -59,6 +59,7 @@ class ProfileCatalog(BenchmarkModel):
 
     schema_version: Literal[1] = 1
     runtime_root: PurePosixPath = PurePosixPath(".")
+    preinstalled_agent: bool = False
     components: dict[PathIdentifier, BenchmarkComponent] = Field(default_factory=dict)
     profiles: Annotated[tuple[BenchmarkProfile, ...], Field(min_length=1)]
 

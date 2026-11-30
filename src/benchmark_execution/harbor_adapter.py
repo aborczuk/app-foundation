@@ -66,7 +66,7 @@ def build_harbor_config(
     jobs_dir: Path,
     job_name: str,
 ) -> dict[str, Any]:
-    """Build a credential-free job using the task's original starting state and verifier."""
+    """Build a credential-free job with the task's starting state and catalog's install policy."""
     profile = catalog.profile(profile_id)
     tasks = _resolve_tasks(task_paths)
     instructions: list[str] = []
@@ -74,6 +74,8 @@ def build_harbor_config(
     servers: dict[str, dict[str, Any]] = {}
     codex_config: dict[str, Any] = {}
     agent_options: dict[str, Any] = {"version": CODEX_VERSION, "reasoning_effort": profile.reasoning_effort}
+    if catalog.preinstalled_agent:
+        agent_options["skip_install"] = True
     for component_id in profile.components:
         component = catalog.components[component_id]
         for path in component.instruction_paths:
