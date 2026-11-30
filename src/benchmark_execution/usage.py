@@ -5,7 +5,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Literal
 
-from benchmark_execution.codex_events import CODEX_EVENT_SOURCE, iter_codex_events
+from benchmark_execution.codex_events import CODEX_EVENT_SOURCE, iter_event_objects
 from benchmark_execution.models import UsageField, UsageSource, UsageTotals
 
 TokenField = Literal["input_tokens", "cached_input_tokens", "output_tokens"]
@@ -25,7 +25,7 @@ def _codex_turn_totals(artifact: Path) -> dict[TokenField, int | None]:
     """Sum each complete sequential turn once, leaving partial captures unknown."""
     pending = False
     totals: dict[TokenField, int | None] = {}
-    for event in iter_codex_events(artifact):
+    for event in iter_event_objects(artifact):
         event_type = event.get("type")
         if event_type == "turn.failed" or (event_type == "turn.started" and pending):
             return {}

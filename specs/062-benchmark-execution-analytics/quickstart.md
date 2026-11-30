@@ -56,6 +56,10 @@
 <!-- speckit_implement_docs:entry_id=T013:runbook -->
 - For each token field prefer Harbor agent_result totals and fill missing counters from complete sequential turns in Codex exec JSON. Cached input is included in input tokens. Harbor's cost_usd is a LiteLLM pricing estimate and has distinct provenance. Per-tool token allocation and provider billing amounts are unavailable.
 
+
+<!-- speckit_implement_docs:entry_id=T014:runbook -->
+- The task-local result.json joins Harbor verifier grades and completed trial intervals with model usage totals, Codex tool outcomes, and workflow timing from the host and agent artifacts. Workflow measurements must match the task trace. A QA retry is included only when the workflow recorded an explicit attempt above one. Missing measurements remain unknown.
+
 ## Decision Log
 
 <!-- speckit_implement_docs:entry_id=T001:decision_log -->
@@ -96,3 +100,6 @@
 
 <!-- speckit_implement_docs:entry_id=T013:decision_log -->
 - T013 replay matched the Harbor and Codex token counters exactly for all three T008 profiles. Harbor pricing estimates were USD 0.02577 for baseline, USD 0.09145 for foundation and USD 0.05923 without Semble in one sample each. QA offline-qa-t013-20261130T023740Z.
+
+<!-- speckit_implement_docs:entry_id=T014:decision_log -->
+- Replayed all three live T008 trial artifacts through the bundle collector and recovered the original rewards, token counts, four Harbor timings each, and 8, 10, and 6 tool calls. The regression also covers invalid trace records and explicit QA retries. QA passed in offline-qa-t014-20261130T143838Z.

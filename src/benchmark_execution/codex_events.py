@@ -1,4 +1,4 @@
-"""Read the pinned Codex agent's exec JSON stream from a task artifact."""
+"""Read bounded JSON Lines records from benchmark task artifacts."""
 
 import json
 from collections.abc import Iterator
@@ -9,7 +9,7 @@ _MAX_EVENT_BYTES = 1024 * 1024
 CODEX_EVENT_SOURCE = "codex.exec_json"
 
 
-def iter_codex_events(artifact: Path) -> Iterator[dict[str, Any]]:
+def iter_event_objects(artifact: Path) -> Iterator[dict[str, Any]]:
     """Yield bounded JSON objects, skipping log text, oversized and malformed records."""
     try:
         with artifact.open("rb") as stream:

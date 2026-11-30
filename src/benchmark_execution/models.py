@@ -72,6 +72,8 @@ class ComponentUsage(BenchmarkModel):
     component: Name
     phase: Name | None = None
     elapsed_seconds: Seconds | None = None
+    started_at_unix_ns: Annotated[int, Field(strict=True, gt=0)] | None = None
+    source: Name | None = None
     usage: UsageTotals = Field(default_factory=UsageTotals)
 
 

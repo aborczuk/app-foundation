@@ -5,7 +5,7 @@ import shlex
 from pathlib import Path
 from typing import Any, Literal
 
-from benchmark_execution.codex_events import CODEX_EVENT_SOURCE, iter_codex_events
+from benchmark_execution.codex_events import CODEX_EVENT_SOURCE, iter_event_objects
 from benchmark_execution.models import BenchmarkEvent, TaskRunIdentity
 
 _MCP_COMPONENTS = ("semble", "codegraph", "codebase-lsp")
@@ -64,7 +64,7 @@ def _status(value: object) -> Literal["completed", "failed", "unknown"]:
 def collect_tool_events(artifact: Path, identity: TaskRunIdentity) -> tuple[BenchmarkEvent, ...]:
     """Correlate completed items in the attempt's Codex transcript to the task trace."""
     observations: dict[str, BenchmarkEvent] = {}
-    for event in iter_codex_events(artifact):
+    for event in iter_event_objects(artifact):
         item = event.get("item")
         if event.get("type") != "item.completed" or not isinstance(item, dict):
             continue
