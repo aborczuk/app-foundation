@@ -145,12 +145,7 @@ Primary enforcement file:
 
 This guard denies direct `hook_refresh_indexes.py` usage outside the deterministic edit workflow.
 
-The intended path is:
-
-- `edit_sync`
-- `edit_refresh --paths <paths>`
-
-That keeps refresh execution in sequence with validation and edit handoff.
+Run `uv run --no-sync python scripts/edit_code.py refresh --paths <paths>` for an explicit CodeGraph refresh. Edit closeout runs validation and commits independently of CodeGraph. Discovery can check freshness when reading.
 
 ### 4. Type-check guard
 
@@ -264,7 +259,7 @@ Current local registration shape:
 Current Git hook shape (fallback safeguards for direct Git commits):
 
 - `.githooks/pre-commit` runs `scripts/git_pre_commit_lint.py`, which skips duplicate lint only when exact verified `ruff` evidence matches the staged files and config, and otherwise runs `scripts/ruff_guard.py`
-- `.githooks/post-commit` (`scripts/git_post_commit_refresh.py`) retains the Feature 060 CodeGraph refresh safeguard; Semble owns its semantic cache independently.
+- CodeGraph refresh runs on demand. Semble owns its semantic cache independently.
 
 ## Practical Reading Order
 

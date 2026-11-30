@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic edit workflow runner for validate/refresh/sync handoffs."""
+"""Run edit validation, on-demand refresh, and Git closeout."""
 
 from __future__ import annotations
 
@@ -84,7 +84,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     sync = subparsers.add_parser(
         "sync",
-        help="Run validate + refresh + commit/push for one coherent edit unit",
+        help="Validate and commit/push one coherent edit unit",
     )
     sync.add_argument("--paths", nargs="+", required=True, help="Touched repo-local paths.")
     sync.add_argument("--tests", nargs="+", required=True, help="Targeted pytest selectors.")
@@ -594,7 +594,7 @@ def _run_sync(
     feature_id: str | None = None,
     task_id: str | None = None,
 ) -> int:
-    """Run unskippable validate + refresh + git sync in one deterministic flow."""
+    """Run mandatory validation and sync the requested paths to Git."""
     if verdict_pass:
         return _resume_sync_closeout(feature_id=feature_id, task_id=task_id, no_push=no_push)
 
@@ -631,16 +631,12 @@ def _run_sync(
     if rc != 0:
         return rc
 
-    rc = _run_refresh(paths, changed_paths=in_scope_dirty)
-    if rc != 0:
-        return rc
-
     rc = _run_git_with_retry(["git", "add", *in_scope_dirty], label="git_add")
     if rc != 0:
         return rc
 
     if not _has_staged_path_changes(in_scope_dirty):
-        print("[edit-code] sync skipped: nothing left to commit after refresh", flush=True)
+        print("[edit-code] sync skipped: nothing staged in requested paths", flush=True)
         return 0
 
     rc = _run_git_with_retry(["git", "commit", "-m", commit_message], label="git_commit")
