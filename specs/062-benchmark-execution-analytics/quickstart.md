@@ -60,6 +60,10 @@
 <!-- speckit_implement_docs:entry_id=T014:runbook -->
 - The task-local result.json joins Harbor verifier grades and completed trial intervals with model usage totals, Codex tool outcomes, and workflow timing from the host and agent artifacts. Workflow measurements must match the task trace. A QA retry is included only when the workflow recorded an explicit attempt above one. Missing measurements remain unknown.
 
+
+<!-- speckit_implement_docs:entry_id=T015:runbook -->
+- The post-edit hook writes edit.tracking timing and outcome to the task trace when the benchmark artifact is configured. It records the unique repo-local path count and exit status while keeping file paths, validator commands, and index work out of the measurement.
+
 ## Decision Log
 
 <!-- speckit_implement_docs:entry_id=T001:decision_log -->
@@ -103,3 +107,6 @@
 
 <!-- speckit_implement_docs:entry_id=T014:decision_log -->
 - Replayed all three live T008 trial artifacts through the bundle collector and recovered the original rewards, token counts, four Harbor timings each, and 8, 10, and 6 tool calls. The regression also covers invalid trace records and explicit QA retries. QA passed in offline-qa-t014-20261130T143838Z.
+
+<!-- speckit_implement_docs:entry_id=T015:decision_log -->
+- Verified hook stdin, real state persistence, the existing filesystem failure path, and bundle attribution in child processes. QA passed in offline-qa-t015-20261130T144049Z.

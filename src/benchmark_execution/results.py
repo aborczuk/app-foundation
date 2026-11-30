@@ -32,7 +32,9 @@ _TIMEOUT_EXCEPTIONS = {
 _HARBOR_INTERVALS = ("environment_setup", "agent_setup", "agent_execution", "verifier")
 _UNIX_EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 _NANOSECONDS = 1_000_000_000
-_WORKFLOW_PHASE_KEYS = {"speckit.phase": "phase", "edit.validation": "validator", "qa.attempt": None}
+_WORKFLOW_PHASE_KEYS = {
+    "speckit.phase": "phase", "edit.validation": "validator", "edit.tracking": None, "qa.attempt": None,
+}
 _PHASE_IDENTIFIER = re.compile(r"[a-z][a-z0-9_-]{0,39}")
 
 
