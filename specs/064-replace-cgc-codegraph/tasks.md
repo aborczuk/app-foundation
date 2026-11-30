@@ -39,7 +39,7 @@
 - [X] T007 [US2] Remove graph warmup, readiness, and repair from `scripts/bootstrap_session.py` and update `tests/unit/test_bootstrap_session.py`. Verify a clean bootstrap still prepares the preserved tooling without launching a structural index (depends on T004 and T006).
 - [X] T008 [US2] Remove the graph-refresh hook and graph-only evidence from `scripts/hook_refresh_indexes.py` and `scripts/workflow_evidence.py` and synchronize their hook and closeout consumers. Keep edit tracking and validator evidence and verify normal edit, validation, and commit behavior (depends on T007).
 - [X] T009 [US2] Retire unused CGC/Kuzu helpers, dependency declarations in `pyproject.toml`, and their lockfile entries in `uv.lock`. Replace the retired lifecycle contract in `tests/unit/test_cgc_index_lifecycle.py` with active ownership checks and keep shared cache and workflow state intact (depends on T005 and T008).
-- [ ] T010 [US2] Update `AGENTS.md` and `docs/governance/shell-hook-guards.md` and supersede other active CGC guidance. Document installation, initialization, process ownership, evidence states, and upstream fallback in `specs/064-replace-cgc-codegraph/quickstart.md` (depends on T009).
+- [X] T010 [US2] Update `AGENTS.md` and `docs/governance/shell-hook-guards.md` and supersede other active CGC guidance. Document installation, initialization, process ownership, evidence states, and upstream fallback in `specs/064-replace-cgc-codegraph/quickstart.md` (depends on T009).
 
 ## Phase 4: User Story 3 - Preserve the Other Discovery Layers (Priority: P3)
 
