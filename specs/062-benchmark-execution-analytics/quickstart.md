@@ -76,6 +76,10 @@
 <!-- speckit_implement_docs:entry_id=T018:runbook -->
 - Langfuse v4 accepts OTLP/HTTP JSON with ingestion header version 4 at /api/public/otel/v1/traces. Send verifier status and numeric rewards to /api/public/scores with the same trace ID. Batch HTTP 202 means accepted for ingestion. HTTP 207 means at least one score was rejected. Use an explicit base URL and project keys.
 
+
+<!-- speckit_implement_docs:entry_id=T019:runbook -->
+- Add --export-langfuse to opt in after local persistence. Each result reports an export status and the isolated exporter has an eight-second deadline. The local benchmark outcome and saved bytes survive exporter failures.
+
 ## Decision Log
 
 <!-- speckit_implement_docs:entry_id=T001:decision_log -->
@@ -131,3 +135,6 @@
 
 <!-- speckit_implement_docs:entry_id=T018:decision_log -->
 - Encode the task root and only timestamped component observations. Record the authoritative task token totals once on the timed Harbor agent interval. Leave individual tool duration and usage unknown when the source does not measure them. Offline contract QA passed under offline-qa-t018-20261130T152256Z. Live ingestion is checked in T020.
+
+<!-- speckit_implement_docs:entry_id=T019:decision_log -->
+- T019 validated blocked-worker timeout, environment isolation and preservation of the local bundle. Independent QA passed as offline-qa-t019-20261130T152732Z.

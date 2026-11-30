@@ -3,8 +3,11 @@
 import asyncio
 import json
 import os
+import re
 import shutil
 import signal
+import subprocess
+import sys
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -15,11 +18,17 @@ from pydantic import TypeAdapter
 
 from benchmark_execution.config import ProfileCatalog
 from benchmark_execution.harbor_adapter import HARBOR_VERSION, build_harbor_config
+from benchmark_execution.langfuse_export import LANGFUSE_ENV_KEYS
 from benchmark_execution.models import PathIdentifier, PositiveSeconds
 from benchmark_execution.workflow_events import WORKFLOW_LOG_ENV, WORKFLOW_LOG_NAME
 
 _JOB_NAME = "trial"
 _SHUTDOWN_GRACE_SECONDS = 10
+_EXPORT_TIMEOUT_SECONDS = 8.0
+_EXPORT_STATUS = re.compile(
+    rb"accepted|configuration_(?:missing|invalid)|bundle_invalid|trace_identity_missing|trace_response_invalid|"
+    rb"(?:trace|scores)_(?:http_[1-5][0-9]{2}|request_failed|partial_rejection)"
+)
 AttemptState = Literal["finished", "failed", "timeout"]
 
 
@@ -33,11 +42,37 @@ class HarborAttempt:
     return_code: int | None
     duration_seconds: float
     trace_id: str
+    root_span_id: str | None = None
+    started_at_ns: int | None = None
 
     @property
     def job_directory(self) -> Path:
         """Locate Harbor's own trial artifacts within the attempt directory."""
         return self.directory / "harbor" / _JOB_NAME
+
+
+def export_persisted_attempt(attempt: HarborAttempt, bundle: Path, model: str) -> str:
+    """Bound export wall time independently of the saved task and filter worker diagnostics."""
+    if attempt.root_span_id is None or attempt.started_at_ns is None:
+        return "trace_identity_missing"
+    try:
+        worker = subprocess.run([
+            sys.executable, "-m", "benchmark_execution.langfuse_export", str(bundle), attempt.root_span_id,
+            str(attempt.started_at_ns), model,
+        ], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=_EXPORT_TIMEOUT_SECONDS, check=False)
+    except subprocess.TimeoutExpired:
+        return "timeout"
+    except OSError:
+        return "worker_unavailable"
+    status = worker.stdout.strip()
+    if worker.returncode == 0 and _EXPORT_STATUS.fullmatch(status):
+        return status.decode("ascii")
+    return "worker_failed"
+
+
+def _harbor_environment() -> dict[str, str]:
+    """Keep exporter credentials in the benchmark controller and exporter process."""
+    return {name: value for name, value in os.environ.items() if name not in LANGFUSE_ENV_KEYS}
 
 
 async def _interrupt(process: asyncio.subprocess.Process) -> None:
@@ -65,6 +100,7 @@ async def _resolve_harbor(executable: str) -> str:
     path = str(Path(path).resolve())
     process = await asyncio.create_subprocess_exec(
         path, "--version", stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, start_new_session=True,
+        env=_harbor_environment(),
     )
     try:
         version, _ = await asyncio.wait_for(process.communicate(), timeout=10)
@@ -84,14 +120,16 @@ async def _launch_attempt(
     wall_timeout_seconds: float,
 ) -> HarborAttempt:
     """Run one Harbor job under the active task root and keep its launcher evidence."""
-    from opentelemetry.trace import format_trace_id, get_current_span
+    from opentelemetry.trace import format_span_id, format_trace_id, get_current_span
 
     from benchmark_execution.telemetry import trace_environment
 
     task_id = Path(task["path"]).name
     directory = batch_directory / task_id
     directory.mkdir()
-    trace_id = format_trace_id(get_current_span().get_span_context().trace_id)
+    span_context = get_current_span().get_span_context()
+    trace_id = format_trace_id(span_context.trace_id)
+    root_span_id = format_span_id(span_context.span_id)
     trace_env = trace_environment()
     agent_env = trace_env | {WORKFLOW_LOG_ENV: f"/logs/agent/{WORKFLOW_LOG_NAME}"}
     task_config = config | {
@@ -103,13 +141,20 @@ async def _launch_attempt(
     }
     config_path = directory / "harbor-config.json"
     config_path.write_text(json.dumps(task_config, indent=2) + "\n", encoding="utf-8")
-    environment = os.environ.copy()
+    environment = _harbor_environment()
     environment.pop("TRACEPARENT", None)
     environment.pop("TRACESTATE", None)
     environment.update(trace_env)
     environment[WORKFLOW_LOG_ENV] = str(directory / WORKFLOW_LOG_NAME)
     environment["HARBOR_TELEMETRY"] = "off"
+    started_at_ns = time.time_ns()
     started = time.monotonic()
+
+    def attempt(state: AttemptState, return_code: int | None) -> HarborAttempt:
+        """Associate every launcher outcome with its measured window and active trace."""
+        return HarborAttempt(task_id, directory, state, return_code, time.monotonic() - started, trace_id,
+                             root_span_id, started_at_ns)
+
     with (directory / "harbor.log").open("wb") as log:
         try:
             process = await asyncio.create_subprocess_exec(
@@ -119,17 +164,17 @@ async def _launch_attempt(
             )
         except OSError as error:
             log.write(f"Unable to start Harbor: {error}\n".encode())
-            return HarborAttempt(task_id, directory, "failed", None, time.monotonic() - started, trace_id)
+            return attempt("failed", None)
         try:
             return_code = await asyncio.wait_for(process.wait(), timeout=wall_timeout_seconds)
         except TimeoutError:
             await _interrupt(process)
-            return HarborAttempt(task_id, directory, "timeout", process.returncode, time.monotonic() - started, trace_id)
+            return attempt("timeout", process.returncode)
         except asyncio.CancelledError:
             await _interrupt(process)
             raise
     state: AttemptState = "finished" if return_code == 0 else "failed"
-    return HarborAttempt(task_id, directory, state, return_code, time.monotonic() - started, trace_id)
+    return attempt(state, return_code)
 
 
 async def run_batch(

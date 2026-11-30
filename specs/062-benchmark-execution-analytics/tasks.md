@@ -62,7 +62,7 @@
 - Live Langfuse ingestion and lookup are verified independently of contract simulations.
 
 - [X] T018 [US3] Configure version-compatible OTLP export and link verifier outcomes in `src/benchmark_execution/langfuse_export.py` and `tests/benchmark_execution/test_langfuse_export.py` (PL-06; depends on T006, T009 and T014).
-- [ ] T019 [US3] Preserve local results and report bounded export failures and secret-safe diagnostics in `src/benchmark_execution/runner.py` and `tests/benchmark_execution/test_runner.py` (PL-06; depends on T018).
+- [X] T019 [US3] Preserve local results and report bounded export failures and secret-safe diagnostics in `src/benchmark_execution/runner.py` and `tests/benchmark_execution/test_runner.py` (PL-06; depends on T018).
 - [ ] T020 [US3] Verify actual Langfuse ingestion, outcome association and cross-configuration inspection in `tests/integration/benchmark_execution/test_langfuse_live.py` (PL-07; depends on T017-T019).
 - [ ] T021 [US3] Document prerequisites, credentials, reproducible run and comparison steps, coverage limits and failure recovery in `docs/benchmark-execution.md` (PL-07; depends on T008, T017 and T020).
 

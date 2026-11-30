@@ -11,7 +11,7 @@ from uuid import uuid4
 from benchmark_execution.config import load_profiles
 from benchmark_execution.models import TaskRunIdentity
 from benchmark_execution.results import collect_result, write_result
-from benchmark_execution.runner import run_batch
+from benchmark_execution.runner import export_persisted_attempt, run_batch
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -23,6 +23,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--output-dir", type=Path, required=True, help="Root directory for local benchmark results")
     parser.add_argument("--run-id", default=None, help="Run identifier (generated if omitted)")
     parser.add_argument("--wall-timeout", type=float, default=3600, help="Per-task wall-clock limit in seconds")
+    parser.add_argument("--export-langfuse", action="store_true", help="Publish saved task results to Langfuse v4")
     return parser
 
 
@@ -37,20 +38,28 @@ def _run(args: argparse.Namespace) -> int:
         catalog, args.profile, tasks, profile_directory=catalog_path.parent,
         output_root=args.output_dir, run_id=run_id, wall_timeout_seconds=args.wall_timeout,
     ))
+    bundles = []
     for attempt in attempts:
         identity = TaskRunIdentity(
             run_id=run_id, task_id=attempt.task_id, configuration_id=args.profile, trace_id=attempt.trace_id,
         )
         result = collect_result(identity, attempt)
-        write_result(result, attempt)
+        bundles.append(write_result(result, attempt))
         outcomes[result.verifier_result.status] += 1
 
-    print(json.dumps({
+    summary = {
         "run_id": run_id,
         "configuration_id": args.profile,
         "result_directory": str(args.output_dir.resolve() / run_id / args.profile),
         "outcomes": dict(sorted(outcomes.items())),
-    }))
+    }
+    if args.export_langfuse:
+        model = catalog.profile(args.profile).model
+        summary["langfuse_export"] = {
+            attempt.task_id: export_persisted_attempt(attempt, bundle, model)
+            for attempt, bundle in zip(attempts, bundles, strict=True)
+        }
+    print(json.dumps(summary))
     return int(outcomes["passed"] != len(tasks))
 
 

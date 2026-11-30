@@ -2,17 +2,21 @@
 
 import base64
 import json
+import os
+import sys
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from hashlib import sha256
 from http.client import HTTPConnection, HTTPException, HTTPSConnection
+from pathlib import Path
 from typing import Any
 from urllib.parse import SplitResult, urlsplit
 
 from benchmark_execution.models import BenchmarkResult, ComponentUsage, UsageTotals
 
 _NANOSECONDS = 1_000_000_000
+LANGFUSE_ENV_KEYS = ("LANGFUSE_BASE_URL", "LANGFUSE_HOST", "LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY")
 
 
 class LangfuseExportError(RuntimeError):
@@ -184,3 +188,21 @@ def export_result(settings: LangfuseSettings, result: BenchmarkResult, root_span
     _post(settings, "/api/public/otel/v1/traces", _trace_payload(result, trace_id, root_span_id, started_at_ns, model),
           "trace")
     _post(settings, "/api/public/scores", _scores(result, trace_id, finished_at_ns), "scores")
+
+
+def _main(bundle: Path, root_span_id: str, started_at_ns: str, model: str) -> None:
+    """Read a saved task bundle and report only the isolated worker's status code."""
+    try:
+        settings = LangfuseSettings.from_environment(os.environ)
+        result = BenchmarkResult.model_validate_json(bundle.read_bytes())
+        export_result(settings, result, root_span_id, int(started_at_ns), model)
+    except LangfuseExportError as error:
+        print(error)
+    except (OSError, ValueError):
+        print("bundle_invalid")
+    else:
+        print("accepted")
+
+
+if __name__ == "__main__":
+    _main(Path(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4])
