@@ -2636,3 +2636,9 @@
 {"actor": "codex", "attempt": 1, "event": "offline_qa_started", "feature_id": "062", "task_id": "T019", "timestamp_utc": "2026-11-30T15:30:01.649183Z"}
 {"actor": "codex", "attempt": 1, "details": "closeout path recorded offline QA pass", "event": "offline_qa_passed", "feature_id": "062", "qa_run_id": "offline-qa-t019-20261130T152732Z", "task_id": "T019", "timestamp_utc": "2026-11-30T15:30:01.702125Z"}
 {"actor": "codex", "attempt": 1, "details": "canonical closeout path completed", "event": "task_closed", "feature_id": "062", "task_id": "T019", "timestamp_utc": "2026-11-30T15:30:01.756863Z"}
+{"actor": "codex", "attempt": 1, "event": "task_started", "feature_id": "062", "task_id": "T020", "timestamp_utc": "2026-11-30T15:30:49.839284Z"}
+{"actor": "codex", "attempt": 1, "event": "offline_qa_started", "feature_id": "062", "task_id": "T020", "timestamp_utc": "2026-11-30T15:37:10.064209Z"}
+{"actor": "codex", "attempt": 1, "details": "test_runs[1] failed: command='pytest_guard live Langfuse profile comparison' exit_code=1.; TESTS_FAILED: One or more payload test runs failed", "event": "offline_qa_failed", "feature_id": "062", "qa_run_id": "offline-qa-t020-20261130T153616Z", "task_id": "T020", "timestamp_utc": "2026-11-30T15:37:10.115097Z"}
+{"actor": "codex", "attempt": 1, "details": "closeout path recorded task test evidence", "event": "tests_passed", "feature_id": "062", "task_id": "T020", "timestamp_utc": "2026-11-30T15:38:13.303939Z"}
+{"actor": "codex", "attempt": 1, "details": "closeout path recorded offline QA pass", "event": "offline_qa_passed", "feature_id": "062", "qa_run_id": "offline-qa-t020-20261130T153750Z", "task_id": "T020", "timestamp_utc": "2026-11-30T15:38:13.386443Z"}
+{"actor": "codex", "attempt": 1, "details": "canonical closeout path completed", "event": "task_closed", "feature_id": "062", "task_id": "T020", "timestamp_utc": "2026-11-30T15:38:13.436239Z"}
