@@ -22,7 +22,7 @@
 - A live Docker/Harbor check confirms baseline, foundation and ablation behavior, isolation and failure handling.
 
 - [X] T004 [US1] Map validated task selections and profiles to the pinned Harbor agent and execution settings in `src/benchmark_execution/harbor_adapter.py` and `tests/benchmark_execution/test_harbor_adapter.py` (PL-02; depends on T001-T003).
-- [ ] T005 [US1] Implement bounded batch orchestration and task-scoped paths with cancellation and timeout handling in `src/benchmark_execution/runner.py` and `tests/benchmark_execution/test_runner.py` (PL-02; depends on T004).
+- [X] T005 [US1] Implement bounded batch orchestration and task-scoped paths with cancellation and timeout handling in `src/benchmark_execution/runner.py` and `tests/benchmark_execution/test_runner.py` (PL-02; depends on T004).
 - [ ] T006 [US1] Collect authoritative Harbor verifier outcomes and persist atomic per-task bundles for success, failure and timeout in `src/benchmark_execution/results.py` and `tests/benchmark_execution/test_results.py` (PL-03; depends on T002 and T005).
 - [ ] T007 [US1] Provide configuration-driven invocation and reproducible profile examples in `scripts/benchmark_run.py` and `config/benchmark_profiles.example.yaml` (PL-02; depends on T003-T006).
 - [ ] T008 [US1] Verify real Docker/Harbor baseline, foundation and ablation runs plus concurrency and timeout in `tests/integration/benchmark_execution/test_harbor_live.py` (PL-07; depends on T007).

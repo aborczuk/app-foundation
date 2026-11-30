@@ -20,6 +20,10 @@
 <!-- speckit_implement_docs:entry_id=T004:runbook -->
 - Select original Harbor task directories with task.toml. Resolve component input paths relative to the profile catalog and keep task images and verifier scripts in their publisher-owned directories.
 
+
+<!-- speckit_implement_docs:entry_id=T005:runbook -->
+- The runner reserves the run and profile directory once, launches one Harbor job per task, and writes each launcher log beside its task config. Agent and verifier timeouts are independent of the outer wall-clock bound.
+
 ## Decision Log
 
 <!-- speckit_implement_docs:entry_id=T001:decision_log -->
@@ -33,3 +37,6 @@
 
 <!-- speckit_implement_docs:entry_id=T004:decision_log -->
 - Harbor 0.27.0 accepted the three generated job configurations and the pinned Codex 0.171.0 agent settings in print-config. QA offline-qa-t004-20261130T011152Z.
+
+<!-- speckit_implement_docs:entry_id=T005:decision_log -->
+- Use profile-bounded local scheduling to isolate task subprocesses and their future trace context. Interrupt Harbor on cancellation and allow a cleanup grace period. QA offline-qa-t005-20261130T011503Z.

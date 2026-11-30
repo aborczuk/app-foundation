@@ -1,0 +1,149 @@
+"""Schedule isolated Harbor jobs and retain task-scoped process evidence."""
+
+import asyncio
+import json
+import os
+import shutil
+import signal
+import time
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Literal
+
+from pydantic import TypeAdapter
+
+from benchmark_execution.config import ProfileCatalog
+from benchmark_execution.harbor_adapter import HARBOR_VERSION, build_harbor_config
+from benchmark_execution.models import PathIdentifier, PositiveSeconds
+
+_JOB_NAME = "trial"
+_SHUTDOWN_GRACE_SECONDS = 10
+AttemptState = Literal["finished", "failed", "timeout"]
+
+
+@dataclass(frozen=True)
+class HarborAttempt:
+    """Identify an isolated job and its launcher-level outcome."""
+
+    task_id: str
+    directory: Path
+    state: AttemptState
+    return_code: int | None
+    duration_seconds: float
+
+    @property
+    def job_directory(self) -> Path:
+        """Locate Harbor's own trial artifacts within the attempt directory."""
+        return self.directory / "harbor" / _JOB_NAME
+
+
+async def _interrupt(process: asyncio.subprocess.Process) -> None:
+    """Ask Harbor to clean up its trial, with a process-group fallback."""
+    if process.returncode is not None:
+        return
+    try:
+        process.send_signal(signal.SIGINT)
+        await asyncio.wait_for(process.wait(), timeout=_SHUTDOWN_GRACE_SECONDS)
+    except ProcessLookupError:
+        pass
+    except TimeoutError:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        await process.wait()
+
+
+async def _resolve_harbor(executable: str) -> str:
+    """Check the separate Harbor installation before reserving output paths."""
+    path = shutil.which(executable)
+    if path is None:
+        raise ValueError(f"Harbor {HARBOR_VERSION} is required. Install it with uv tool install harbor=={HARBOR_VERSION}")
+    path = str(Path(path).resolve())
+    process = await asyncio.create_subprocess_exec(
+        path, "--version", stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, start_new_session=True,
+    )
+    try:
+        version, _ = await asyncio.wait_for(process.communicate(), timeout=10)
+    except (TimeoutError, asyncio.CancelledError):
+        await _interrupt(process)
+        raise
+    if process.returncode != 0 or version.strip() != HARBOR_VERSION.encode():
+        raise ValueError(f"Harbor CLI at {path} must be version {HARBOR_VERSION}")
+    return path
+
+
+async def _launch_attempt(
+    executable: str,
+    batch_directory: Path,
+    config: dict[str, Any],
+    task: dict[str, str],
+    wall_timeout_seconds: float,
+) -> HarborAttempt:
+    """Run one Harbor job and keep its launcher log through failures and timeouts."""
+    task_id = Path(task["path"]).name
+    directory = batch_directory / task_id
+    directory.mkdir()
+    task_config = config | {
+        "tasks": [task],
+        "jobs_dir": str(directory / "harbor"),
+        "n_concurrent_trials": 1,
+        "quiet": True,
+    }
+    config_path = directory / "harbor-config.json"
+    config_path.write_text(json.dumps(task_config, indent=2) + "\n", encoding="utf-8")
+    started = time.monotonic()
+    with (directory / "harbor.log").open("wb") as log:
+        try:
+            process = await asyncio.create_subprocess_exec(
+                executable, "run", "--config", str(config_path),
+                cwd=directory, env=os.environ | {"HARBOR_TELEMETRY": "off"},
+                stdout=log, stderr=asyncio.subprocess.STDOUT, start_new_session=True,
+            )
+        except OSError as error:
+            log.write(f"Unable to start Harbor: {error}\n".encode())
+            return HarborAttempt(task_id, directory, "failed", None, time.monotonic() - started)
+        try:
+            return_code = await asyncio.wait_for(process.wait(), timeout=wall_timeout_seconds)
+        except TimeoutError:
+            await _interrupt(process)
+            return HarborAttempt(task_id, directory, "timeout", process.returncode, time.monotonic() - started)
+        except asyncio.CancelledError:
+            await _interrupt(process)
+            raise
+    state: AttemptState = "finished" if return_code == 0 else "failed"
+    return HarborAttempt(task_id, directory, state, return_code, time.monotonic() - started)
+
+
+async def run_batch(
+    catalog: ProfileCatalog,
+    profile_id: str,
+    task_paths: Sequence[Path],
+    *,
+    profile_directory: Path,
+    output_root: Path,
+    run_id: str,
+    wall_timeout_seconds: float,
+    harbor_executable: str = "harbor",
+) -> list[HarborAttempt]:
+    """Run tasks at the profile's concurrency limit and return their evidence in input order."""
+    run_id = TypeAdapter(PathIdentifier).validate_python(run_id)
+    wall_timeout_seconds = TypeAdapter(PositiveSeconds).validate_python(wall_timeout_seconds)
+    profile = catalog.profile(profile_id)
+    batch_directory = output_root.resolve() / run_id / profile.configuration_id
+    job = build_harbor_config(
+        catalog, profile_id, task_paths, profile_directory=profile_directory, jobs_dir=batch_directory, job_name=_JOB_NAME,
+    )
+    executable = await _resolve_harbor(harbor_executable)
+    batch_directory.mkdir(parents=True, exist_ok=False)
+    slots = asyncio.Semaphore(job["n_concurrent_trials"])
+
+    async def launch(task: dict[str, str]) -> HarborAttempt:
+        """Hold one batch slot until the task's Harbor process exits."""
+        async with slots:
+            return await _launch_attempt(executable, batch_directory, job, task, wall_timeout_seconds)
+
+    async with asyncio.TaskGroup() as group:
+        jobs = [group.create_task(launch(task)) for task in job["tasks"]]
+    return [job.result() for job in jobs]
