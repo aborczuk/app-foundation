@@ -407,12 +407,19 @@ def _run_validator_with_evidence(
     paths: Sequence[str],
     selectors: Sequence[str],
 ) -> int:
-    """Run one validator only when persisted evidence does not match the current state."""
+    """Run and measure a validator when persisted evidence no longer matches."""
     we = _workflow_evidence()
     if we.has_valid_evidence(REPO_ROOT, validator_id=validator_id, paths=paths, selectors=selectors):
         print(f"[edit-code] {label} skipped: valid evidence matches current state", flush=True)
         return 0
+    measurement = None
+    if os.environ.get("BENCHMARK_WORKFLOW_LOG"):
+        from benchmark_execution.workflow_events import begin_workflow_event
+
+        measurement = begin_workflow_event("edit.validation", validator=validator_id)
     rc = _run_command(command, label=label)
+    if measurement is not None:
+        measurement.finish(exit_code=rc)
     if rc == 0:
         we.record_validation_evidence(REPO_ROOT, validator_id=validator_id, paths=paths, selectors=selectors)
     return rc

@@ -44,6 +44,10 @@
 <!-- speckit_implement_docs:entry_id=T010:runbook -->
 - Benchmark-enabled SpecKit dispatch and command-agent completion write timings and exit codes to benchmark-workflow.jsonl using the task trace parent. The local launcher places the file in the task attempt directory. The container agent is configured to use its Harbor agent log directory. Dry runs write no workflow events.
 
+
+<!-- speckit_implement_docs:entry_id=T011:runbook -->
+- Executed edit workflow validators append edit.validation timings and exit codes to benchmark-workflow.jsonl when the benchmark trace and artifact path are configured. Reused validation evidence produces no timing event. Command arguments, selectors and output stay out of the artifact.
+
 ## Decision Log
 
 <!-- speckit_implement_docs:entry_id=T001:decision_log -->
@@ -75,3 +79,6 @@
 
 <!-- speckit_implement_docs:entry_id=T010:decision_log -->
 - Record phase measurements in a task-local artifact so the driver keeps its existing stdout contract. Real subprocess fixtures exercised successful and blocked phase results. QA offline-qa-t010-20261130T022453Z.
+
+<!-- speckit_implement_docs:entry_id=T011:decision_log -->
+- T011 passed offline-qa-t011-20261130T022908Z. A real validator subprocess verified success and failure timing as well as cache reuse without a duplicate event.
