@@ -19,8 +19,8 @@ components:
   codegraph:
     mcp_servers:
       - name: codegraph
-        command: uv
-        args: [run, --project, '{runtime_root}', --no-sync, cgc, mcp, start]
+        command: env
+        args: ['CODEGRAPH_MCP_TOOLS=explore,search,callers,callees,impact,status', codegraph, serve, --mcp, --no-telemetry, --path, .]
   lsp:
     mcp_servers:
       - name: codebase-lsp
