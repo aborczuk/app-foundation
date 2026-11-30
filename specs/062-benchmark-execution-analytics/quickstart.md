@@ -12,6 +12,10 @@
 <!-- speckit_implement_docs:entry_id=T002:runbook -->
 - Read local version 1 bundles through BenchmarkResult.model_validate_json. Null usage fields are unavailable measurements. Numeric zero is a measured value.
 
+
+<!-- speckit_implement_docs:entry_id=T003:runbook -->
+- Profiles select named instruction, skill and stdio MCP components. Keep credentials in the runtime environment and use a foundation profile as the base for ablations and experiments.
+
 ## Decision Log
 
 <!-- speckit_implement_docs:entry_id=T001:decision_log -->
@@ -19,3 +23,6 @@
 
 <!-- speckit_implement_docs:entry_id=T002:decision_log -->
 - Used immutable path-safe run identifiers, nonzero W3C trace IDs, typed verifier states and exact USD values to preserve the bundle contract. Readers reject unrecognized schema versions. Luna QA passed in offline-qa-t002-20261130T010343Z.
+
+<!-- speckit_implement_docs:entry_id=T003:decision_log -->
+- Validate subset and superset comparisons and suppress rejected configuration values in loader errors. QA offline-qa-t003-20261130T010838Z.

@@ -7,7 +7,7 @@
 
 - [X] T001 Inventory installed Harbor, Codex, dataset and telemetry capabilities, pin compatible integration dependencies, and record verified interfaces and gaps in `specs/062-benchmark-execution-analytics/capabilities.md` and `pyproject.toml` (PL-01).
 - [X] T002 Define validated task identity, configuration and result models with explicit unknown usage and versioned seven-field bundles in `src/benchmark_execution/models.py` and `tests/benchmark_execution/test_models.py` (PL-03; depends on T001).
-- [ ] T003 Define validated baseline, foundation, ablation and experimental profiles with secrets excluded from persisted configuration in `src/benchmark_execution/config.py` and `tests/benchmark_execution/test_config.py` (PL-02; depends on T002).
+- [X] T003 Define validated baseline, foundation, ablation and experimental profiles with secrets excluded from persisted configuration in `src/benchmark_execution/config.py` and `tests/benchmark_execution/test_config.py` (PL-02; depends on T002).
 
 ## Phase 2: User Story 1 - Execute Repeatable Benchmarks (Priority: P1)
 
