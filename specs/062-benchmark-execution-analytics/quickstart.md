@@ -72,6 +72,10 @@
 <!-- speckit_implement_docs:entry_id=T017:runbook -->
 - To check live trace propagation, set HARBOR_TELEMETRY_TASK to a local Harbor task with an installed foundation and a probe that runs the real edit tracking hook, edit_code validate, and two behavioral QA attempts. Make the instruction request native Semble, a bounded read-code window and a shell command. Run tests/integration/benchmark_execution/test_telemetry_live.py through pytest_guard with the local Docker and Codex credentials. Inspect the task result.json and Harbor agent benchmark-workflow.jsonl for the shared trace.
 
+
+<!-- speckit_implement_docs:entry_id=T018:runbook -->
+- Langfuse v4 accepts OTLP/HTTP JSON with ingestion header version 4 at /api/public/otel/v1/traces. Send verifier status and numeric rewards to /api/public/scores with the same trace ID. Batch HTTP 202 means accepted for ingestion. HTTP 207 means at least one score was rejected. Use an explicit base URL and project keys.
+
 ## Decision Log
 
 <!-- speckit_implement_docs:entry_id=T001:decision_log -->
@@ -124,3 +128,6 @@
 
 <!-- speckit_implement_docs:entry_id=T017:decision_log -->
 - The real Docker/Codex invoice run passed in 175.20 seconds. Harbor reported 81.44 seconds of agent setup and 86.26 seconds of execution. The result correlated edit tracking, actual validation and failed then passing QA with the Harbor root and reward 1. Native Semble and CodeGraph calls and a successful read-code window were observed. No native LSP call was recorded. Harbor reported 457,110 input tokens including 432,896 cached and 1,744 output tokens. QA passed in offline-qa-t017-20261130T151410Z.
+
+<!-- speckit_implement_docs:entry_id=T018:decision_log -->
+- Encode the task root and only timestamped component observations. Record the authoritative task token totals once on the timed Harbor agent interval. Leave individual tool duration and usage unknown when the source does not measure them. Offline contract QA passed under offline-qa-t018-20261130T152256Z. Live ingestion is checked in T020.
