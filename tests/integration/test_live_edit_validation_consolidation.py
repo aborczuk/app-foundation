@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import stat
 import subprocess
 import sys
@@ -141,8 +142,12 @@ def test_live_on_demand_codegraph_freshness_and_clean_repeat_read() -> None:
     assert read_code_health.ensure_codegraph_fresh_for_read(REPO_ROOT) is True
 
 
-def test_live_bootstrap_session_healthy_skip_and_restricted_home_isolation(tmp_path: Path) -> None:
-    """Live bootstrap_session must succeed under a read-only HOME with zero ~/.codegraphcontext writes."""
+def test_live_bootstrap_session_without_structural_runtime(tmp_path: Path) -> None:
+    """Run actual bootstrap in a clean checkout with no graph dependencies."""
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    shutil.copyfile(REPO_ROOT / "scripts/bootstrap_session.py", scripts / "bootstrap_session.py")
+    shutil.copyfile(REPO_ROOT / "uv_env.py", tmp_path / "uv_env.py")
     restricted_home = tmp_path / "readonly-home"
     restricted_home.mkdir(parents=True, exist_ok=True)
     restricted_home.chmod(stat.S_IRUSR | stat.S_IXUSR)
@@ -152,35 +157,26 @@ def test_live_bootstrap_session_healthy_skip_and_restricted_home_isolation(tmp_p
     env["XDG_CONFIG_HOME"] = str(restricted_home / ".config")
     env["XDG_CACHE_HOME"] = str(restricted_home / ".cache")
     env["XDG_DATA_HOME"] = str(restricted_home / ".local" / "share")
+    env.pop("UV_CACHE_DIR", None)
 
     try:
-        proc1 = subprocess.run(
-            [sys.executable, str(REPO_ROOT / "scripts" / "bootstrap_session.py"), "--json"],
-            cwd=str(REPO_ROOT),
+        result = subprocess.run(
+            [sys.executable, str(scripts / "bootstrap_session.py"), "--json"],
+            cwd=tmp_path,
             env=env,
             capture_output=True,
             text=True,
             check=False,
+            timeout=10,
         )
-        assert proc1.returncode == 0, proc1.stderr or proc1.stdout
-        payload1 = json.loads(proc1.stdout.strip().splitlines()[-1])
-        assert payload1["bootstrap_ok"] is True
-        assert payload1["failed_scopes"] == []
-        assert not (restricted_home / ".codegraphcontext").exists()
-
-        # Second invocation on healthy snapshot must skip all scope indexing.
-        proc2 = subprocess.run(
-            [sys.executable, str(REPO_ROOT / "scripts" / "bootstrap_session.py"), "--json"],
-            cwd=str(REPO_ROOT),
-            env=env,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        assert proc2.returncode == 0, proc2.stderr or proc2.stdout
-        payload2 = json.loads(proc2.stdout.strip().splitlines()[-1])
-        assert payload2["bootstrap_ok"] is True
-        assert payload2["warmed_scopes"] == []
-        assert payload2["codegraph_before"] == "healthy"
+        assert result.returncode == 0, result.stderr or result.stdout
+        cache = tmp_path / ".codegraphcontext/.uv-cache"
+        assert json.loads(result.stdout) == {
+            "bootstrap_ok": True,
+            "scope_path": str(tmp_path),
+            "uv_cache_dir": str(cache),
+        }
+        assert list(cache.parent.iterdir()) == [cache]
+        assert list(restricted_home.iterdir()) == []
     finally:
         restricted_home.chmod(stat.S_IRWXU)

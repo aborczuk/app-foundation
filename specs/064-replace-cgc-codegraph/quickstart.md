@@ -11,3 +11,7 @@ or is unavailable.
 `uv run --no-sync python scripts/pytest_guard.py run -- specs/064-replace-cgc-codegraph/.speckit/acceptance-tests/story-1.py`
 exercises native freshness and the CLI's diagnostic contract. Install the
 locked native executable with `npm ci` before running acceptance.
+
+Session bootstrap prepares the UV cache and reports `bootstrap_ok`. A cache
+setup failure reports `detail` and exits nonzero. CodeGraph starts through its
+own MCP registration when a client connects.

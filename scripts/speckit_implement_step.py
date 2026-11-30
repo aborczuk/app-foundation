@@ -614,7 +614,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     repo_root = Path(args.repo_root).resolve()
     bootstrap_summary = bootstrap_session(repo_root)
     if not bootstrap_summary["bootstrap_ok"]:
-        raise RuntimeError(bootstrap_summary["codegraph_detail"] or "session bootstrap failed")
+        raise RuntimeError(bootstrap_summary.get("detail") or "session bootstrap failed")
     correlation_id = str(args.correlation_id).strip()
     require_handoff = bool(args.require_handoff or _bool_env("SPECKIT_REQUIRE_HANDOFF"))
     timeout_seconds = max(1, int(args.timeout_seconds))

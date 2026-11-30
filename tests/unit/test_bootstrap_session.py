@@ -1,42 +1,31 @@
-from __future__ import annotations
+"""Contract checks for the session bootstrap result."""
 
 import os
 from pathlib import Path
 
+import pytest
+
 import scripts.bootstrap_session as bootstrap_session
 
 
-class _Probe:
-    """Minimal stand-in for the codegraph probe result."""
-
-    def __init__(self, status: str, detail: str = "") -> None:
-        self.status = status
-        self.detail = detail
-
-
-def test_bootstrap_session_sets_uv_cache_and_refreshes(monkeypatch, tmp_path: Path) -> None:
-    """Bootstrap should pin UV cache and warm codegraph when stale."""
-    calls: list[str] = []
-
-    monkeypatch.setattr(bootstrap_session, "repo_uv_env", lambda: {"UV_CACHE_DIR": str(tmp_path / ".uv-cache")})
-    monkeypatch.setattr(bootstrap_session, "codegraph_health_probe", lambda scope: _Probe("stale", "stale index"))
-    monkeypatch.setattr(
-        bootstrap_session.subprocess,
-        "run",
-        lambda *args, **kwargs: calls.append(args[0][-1]) or type("Proc", (), {"returncode": 0})(),
-    )
-
+def test_bootstrap_session_sets_uv_cache(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Pin the caller's repo-local cache and report the requested scope."""
+    cache = tmp_path / ".uv-cache"
+    monkeypatch.setenv("UV_CACHE_DIR", str(cache))
     summary = bootstrap_session.bootstrap_session(tmp_path)
+    assert os.environ["UV_CACHE_DIR"] == str(cache)
+    assert cache.is_dir()
+    assert summary == {"uv_cache_dir": str(cache), "scope_path": str(tmp_path), "bootstrap_ok": True}
 
-    assert os.environ["UV_CACHE_DIR"] == str(tmp_path / ".uv-cache")
-    assert summary["uv_cache_dir"] == str(tmp_path / ".uv-cache")
-    assert summary["codegraph_before"] == "stale"
-    assert summary["codegraph_after"] == "stale"
-    assert summary["bootstrap_ok"] is True
-    assert summary["warmed_scopes"] == ["scripts", "src", "tests", "specs"]
-    assert calls == [
-        str(bootstrap_session.REPO_ROOT / "scripts"),
-        str(bootstrap_session.REPO_ROOT / "src"),
-        str(bootstrap_session.REPO_ROOT / "tests"),
-        str(bootstrap_session.REPO_ROOT / "specs"),
-    ]
+
+def test_bootstrap_session_reports_cache_errors(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Return an actionable failure when the cache path is already a file."""
+    invalid_cache = tmp_path / "existing-file"
+    invalid_cache.touch()
+    monkeypatch.setenv("UV_CACHE_DIR", str(invalid_cache))
+    assert bootstrap_session.main(["--scope", str(tmp_path), "--json"]) == 1
+    captured = capsys.readouterr()
+    assert str(invalid_cache) in captured.err
+    assert '"bootstrap_ok":false' in captured.out

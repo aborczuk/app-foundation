@@ -132,7 +132,7 @@ def run_chain(args: argparse.Namespace) -> dict[str, Any]:
     repo_root = Path(__file__).resolve().parent.parent
     bootstrap_summary = bootstrap_session(repo_root)
     if not bootstrap_summary["bootstrap_ok"]:
-        raise RuntimeError(bootstrap_summary["codegraph_detail"] or "session bootstrap failed")
+        raise RuntimeError(bootstrap_summary.get("detail") or "session bootstrap failed")
     feature_dir, tasks_file, estimates_file = _resolve_paths(args)
     command_results: list[CommandResult] = []
 
