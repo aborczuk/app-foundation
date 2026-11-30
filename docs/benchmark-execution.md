@@ -1,0 +1,82 @@
+# Benchmark execution and analytics
+
+## Purpose
+
+Run a Harbor task with the same verifier and starting image under multiple Codex profiles. Use the saved task bundles to compare outcome, timing, tokens and cost. Send the measured trace and verifier scores to Langfuse when you need to inspect runs together.
+
+## Active runtime
+
+| Owner | Runtime entrypoint and responsibility |
+| --- | --- |
+| Benchmark operator | `scripts/benchmark_run.py:main` loads the profile catalog, calls `run_batch`, saves one bundle per task and optionally exports those bundles. |
+| Trial coordinator | `benchmark_execution.runner.run_batch` limits concurrency to the profile setting. `_resolve_harbor` checks the CLI version and `_launch_attempt` owns a local Harbor subprocess, its output directory, the outer deadline and W3C trace propagation. `harbor_adapter.build_harbor_config` binds task paths, agent options and the Docker environment. |
+| Docker and Harbor | Harbor 0.27.0 uses the Docker daemon for isolation. Its `harbor.agents.installed.codex.Codex.install` installs the pinned Codex CLI and `Codex.run` executes it. Harbor captures the agent artifacts and runs the task verifier. |
+| Codex and MCP | Each container has its own Codex session. Profile MCP servers use stdio, with `semble --content all`, `cgc mcp start` and `python -m mcp_codebase` in the example foundation profile. The image supplies the server executables and dependencies. |
+| Collection and export | `benchmark_execution.results.collect_result` reads Harbor and Codex artifacts. `benchmark_execution.runner.export_persisted_attempt` runs a separate bounded Python process whose `benchmark_execution.langfuse_export.export_result` submits the OpenTelemetry trace and associated scores over HTTP. |
+
+The example catalog selects `openai/gpt-6.2-sol` with medium reasoning and pins the container CLI to Codex 0.171.0. Change the model and reasoning in the catalog. The hosted model provider controls inference device and numerical precision. Local MCP processes use their own backend settings in the image. The Docker host must support the selected image architecture.
+
+## Runtime setup and warmup
+
+1. Install the benchmark extra and the separate Harbor CLI.
+
+   ```sh
+   uv sync --locked --extra benchmark
+   uv tool install harbor==0.27.0
+   harbor --version
+   docker info
+   ```
+
+2. Select a trusted local task directory with `task.toml`, an instruction, a known starting repository or image and an independent verifier. Use a binary `reward` of `1` for pass or `0` for fail. Build or pull the same image for all compared profiles. The example MCP commands require the foundation runtime and dependencies at `/opt/app-foundation` in that image. Profile component paths resolve relative to their catalog file.
+3. Supply model access through the Harbor runtime environment. For OpenAI API access, use `OPENAI_API_KEY`. For an explicitly authorized Codex login in a trusted local Docker trial, set `CODEX_AUTH_JSON_PATH` to the host login file. Keep keys and auth file contents out of the task, catalog, image and commands you share. Allow the container to reach the model and any package host needed for agent setup.
+4. Run one isolated trial with the CLI below to verify startup. Check the verifier artifact, the resolved model and the container CLI version in the Harbor artifacts before running a batch. Use a new run ID for the measured run.
+
+Docker layers may be cached on the host. Every task starts a new Harbor job, container and Codex session with its own trace. The MCP processes belong to that session. Index, dependency and provider prompt cache reuse varies by backend. Cold starts can include a pull or build, container creation, Codex installation, MCP activation and the first model request. Use `environment_setup`, `agent_setup` and `agent_execution` to tell which interval grew.
+
+## Run and compare profiles
+
+Set `TASK_DIR` to the absolute path of the Harbor task. Start with the baseline and foundation profiles.
+
+```sh
+uv run --no-sync python scripts/benchmark_run.py \
+  --config config/benchmark_profiles.example.yaml --profile baseline \
+  --task "$TASK_DIR" --output-dir ./benchmark-runs --run-id invoice-001
+
+uv run --no-sync python scripts/benchmark_run.py \
+  --config config/benchmark_profiles.example.yaml --profile foundation \
+  --task "$TASK_DIR" --output-dir ./benchmark-runs --run-id invoice-001
+```
+
+Repeat `--task` for a batch. Use the same run ID across profiles to group a comparison and a fresh run ID to repeat a profile. The runner reserves the run and profile directory so a repeat cannot overwrite previous evidence. Keep the task, image, verifier, model, reasoning and timeouts fixed. Use `foundation-minus-semble` to remove one component or `foundation-plus-specify` to add an experimental skill. Further variants are YAML catalog changes.
+
+Each attempt writes `<output-dir>/<run-id>/<profile>/<task>/result.json`. Compare `verifier_result`, `wall_clock_seconds`, `usage_totals` and `component_breakdown` across the attempts. `harbor-config.json` records the resolved job and its trace context. `harbor.log` and `harbor/trial/` contain the launcher, trial and independent verifier evidence. Harbor copies the captured Codex stream, trajectory and available Codex session JSONL under the trial's `agent/` directory. It also copies `benchmark-workflow.jsonl` there when instrumented foundation commands ran. Other agent paths outside the Harbor run are outside this collection boundary.
+
+## Langfuse lookup and failure recovery
+
+The default is local output. To publish, configure `LANGFUSE_BASE_URL` or `LANGFUSE_HOST`, plus `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY`, through the host environment. Use an HTTPS destination or a loopback HTTP instance. Add `--export-langfuse` to both commands. The exporter uses the keys on the host, and the runner removes them from the Harbor environment.
+
+In Langfuse, look up `result.json`'s `trace_id` or open the session named by the shared run ID. Check the task and profile on each `benchmark.task` root, its measured child intervals and the `verifier.status` and `verifier.reward` scores. The `agent_execution` generation carries the task's aggregate token and cost totals. A single generation carries those totals even when the agent made multiple model calls. Inspect available task, component and profile attributes to group comparisons. The read APIs can query Observations v2 by `sessionId` or `traceId` and Scores v3 by `traceId`. [Langfuse public API](https://langfuse.com/docs/api-and-data-platform/features/public-api)
+
+Allow for ingestion delay after `accepted`. Export runs after local persistence. Each task's export status appears in the CLI summary and the exporter has an eight-second deadline per task. On `configuration_missing`, check the environment. On an HTTP 401 or 403, check the endpoint and project keys. On timeout or request failure, check service health and network access. Use the existing bundle immediately to inspect the verifier result. Replay of a saved bundle requires separate tooling. A new CLI run needs a fresh run ID.
+
+The benchmark returns exit code 1 for a non-passing task even if its trace arrived. Exit code 2 indicates invalid inputs or a command error before the summary. For an agent or verifier timeout, inspect the respective Harbor phase and configured deadline. A missing verifier reward can produce a timeout, error or unknown outcome depending on the available lifecycle evidence.
+
+## Coverage and live verification
+
+- Harbor owns the measured lifecycle intervals and verifier reward. Harbor usage fields take precedence, with the matching Codex turn supplying missing counts when available. Input can already include cached input. Compare cached and uncached counts without adding the cached value again. Cost is the source's estimate. Null means unmeasured and zero means a measured zero.
+- Supported foundation boundaries capture real elapsed time for executed validation, edit tracking and QA attempts. The local bundle also classifies observed Codex tool events and explicit retries. A configured tool might never be invoked. There is no complete per-model-call or per-tool timing and token record from these sources. Langfuse displays the timed components and the aggregate generation. Use the local events to inspect individual operations. Concurrent component intervals can overlap, so their sum may exceed the task wall time.
+- A controlled live `price-total` Docker check used one image and verifier with baseline, foundation and foundation without Semble. Each earned reward 1. Agent setup took 43–47 seconds and execution took 21–32 seconds. Baseline recorded 84,529 input tokens, foundation 197,034, and the ablation 143,338, with most input cached. Each profile ran once. Those results are a startup and usage example, with repeated runs needed to estimate profile effects.
+- The `invoice-telemetry` live trial recorded the verifier, validation intervals and two QA attempts on one trace. Agent setup took 81 seconds and agent execution 86 seconds. Semble, CodeGraph and read-code appeared in the observed tool events. Native LSP remains unverified in that trial.
+- A live Harbor comparison through Langfuse 4.88.0 published two `price-total` trials in one session. Both earned reward 1, with distinct trace IDs and matching local and remote usage totals and timings. Agent setup took 119 and 131 seconds during the overlapping runs. Agent execution took 27 and 34 seconds. A separate attempt to export with invalid Langfuse credentials returned `trace_http_401` and left the saved bundle byte-for-byte intact.
+
+Run the guarded checks after configuring the same Docker, model and Langfuse settings. `HARBOR_LIVE_TASKS` selects tasks for the profile comparison. Add `RUN_HARBOR_DOCKER=1` to exercise the separate Docker pass, fail and timeout check. `HARBOR_TELEMETRY_TASK` selects a task that exercises the real edit, validation and QA helpers. `HARBOR_LANGFUSE_TASK` selects one task with a binary reward for both profiles. `HARBOR_LIVE_PROFILES` can point to a replacement catalog.
+
+```sh
+uv run --no-sync python scripts/pytest_guard.py run -- tests/benchmark_execution
+uv run --no-sync python scripts/pytest_guard.py run -- \
+  tests/integration/benchmark_execution/test_harbor_live.py \
+  tests/integration/benchmark_execution/test_telemetry_live.py \
+  tests/integration/benchmark_execution/test_langfuse_live.py
+```
+
+Live checks skip when their task settings are absent. Use the live checks for service readiness and compare the trial evidence alongside the contract suite.
