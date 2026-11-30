@@ -4,7 +4,7 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 Pin the upstream CodeGraph release and package integrity in `package.json` and `package-lock.json`, keeping installation local to the checkout and leaving active agent registration for T004.
+- [X] T001 Pin the upstream CodeGraph release and package integrity in `package.json` and `package-lock.json`, keeping installation local to the checkout and leaving active agent registration for T004.
 
 ## Phase 2: User Story 1 - Current Structural Answers Without Manual Refresh (Priority: P1)
 
