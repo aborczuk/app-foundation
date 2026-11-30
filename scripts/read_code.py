@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bounded repository reader backed by Semble, CodeGraphContext, and disk."""
+"""Bounded repository reader backed by Semble, native CodeGraph, and disk."""
 
 from __future__ import annotations
 
@@ -12,19 +12,16 @@ from dataclasses import dataclass
 from pathlib import Path
 
 try:
-    from scripts import read_code_cgc
+    from scripts import read_code_health, read_code_native
 except ModuleNotFoundError:  # pragma: no cover - direct script execution
-    import read_code_cgc
+    import read_code_health
+    import read_code_native
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 READ_CODE_MAX_LINES = 80
 SEMBLE_DEFAULT_TOP_K = 5
 SEMBLE_DEFAULT_SNIPPET_LINES = 10
 _MARKDOWN_SUFFIXES = frozenset({".md", ".markdown", ".mdx"})
-_FIND_COMMANDS = frozenset({"name", "pattern", "type", "variable", "content", "decorator", "argument"})
-_ANALYZE_COMMANDS = frozenset(
-    {"callers", "calls", "chain", "deps", "tree", "impact", "complexity", "dead-code", "overrides", "variable"}
-)
 
 
 @dataclass(frozen=True)
@@ -349,48 +346,18 @@ def read_code_context(argv: list[str], *, verbose: bool = False) -> int:
     return 0
 
 
-def _parse_find_args(argv: list[str]) -> read_code_cgc.StructuralArgs | None:
-    """Parse ``find`` arguments while retaining the historical test seam."""
-    return read_code_cgc.parse_args(argv, allowed=_FIND_COMMANDS, mode="find")
-
-
-def _parse_cgc_find_output(raw_output: str) -> list[read_code_cgc.FindMatch]:
-    """Parse repo-local ``cgc find`` results through the adapter."""
-    return read_code_cgc.parse_find_output(raw_output, REPO_ROOT)
-
-
-def init_codegraph_env() -> None:
-    """Initialize repository-local CGC state through the adapter."""
-    read_code_cgc.init_env(REPO_ROOT)
-
-
-def _cgc_capture_env() -> dict[str, str]:
-    """Return the repository-isolated CGC environment for compatibility tests."""
-    from scripts.workflow_evidence import repo_local_tool_env
-
-    return repo_local_tool_env(REPO_ROOT)
-
-
 def read_code_find(argv: list[str], *, verbose: bool = False) -> int:
-    """Run a freshness-guarded CodeGraphContext structural search."""
+    """Run a native CodeGraph structural search."""
     _ = verbose
-    return read_code_cgc.run_find(argv, REPO_ROOT)
+    return read_code_native.run("find", argv, REPO_ROOT)
 
 
 def read_code_analyze(argv: list[str], *, verbose: bool = False) -> int:
-    """Run a freshness-guarded CodeGraphContext structural analysis."""
+    """Run native CodeGraph structural analysis or report upstream status."""
     _ = verbose
-    return read_code_cgc.run_analyze(argv, REPO_ROOT)
-
-
-def _parse_analyze_args(argv: list[str]) -> read_code_cgc.StructuralArgs | None:
-    """Parse ``analyze`` arguments while retaining the historical test seam."""
-    return read_code_cgc.parse_args(argv, allowed=_ANALYZE_COMMANDS, mode="analyze")
-
-
-def _parse_cgc_analyze_output(raw_output: str) -> list[read_code_cgc.AnalyzeMatch]:
-    """Parse repo-local ``cgc analyze`` results through the adapter."""
-    return read_code_cgc.parse_analyze_output(raw_output, REPO_ROOT)
+    if argv == ["status"]:
+        return read_code_native.write_result(read_code_health.native_codegraph_status(REPO_ROOT))
+    return read_code_native.run("analyze", argv, REPO_ROOT)
 
 
 def main(argv: list[str] | None = None) -> int:

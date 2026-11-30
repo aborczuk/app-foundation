@@ -10,6 +10,8 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from mcp.types import TextContent
 
+from scripts import read_code
+
 CODEGRAPH = Path(__file__).resolve().parents[2] / "node_modules/.bin/codegraph"
 SOURCE = """\
 def old_target():
@@ -130,3 +132,20 @@ def test_native_mcp_reconciles_disconnected_edits_on_first_query(
 ) -> None:
     """Verify that the first native structural query reflects an offline edit."""
     asyncio.run(check_disconnected_edit(*codegraph_project))
+
+
+def test_read_code_routes_structural_queries_to_native_mcp(
+    codegraph_project: tuple[Path, StdioServerParameters],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Verify structural CLI answers, locations and version using the actual server."""
+    source, _ = codegraph_project
+    monkeypatch.setattr(read_code, "REPO_ROOT", source.parent)
+    monkeypatch.setenv("CODEGRAPH_NO_DAEMON", "1")
+    assert read_code.main(["find", "name", "controller"]) == 0
+    assert f"location: {source}:9" in capsys.readouterr().out
+    assert read_code.main(["analyze", "callers", "old_target", "--file", "app.py"]) == 0
+    assert "caller_function: controller" in capsys.readouterr().out
+    assert read_code.main(["analyze", "status"]) == 0
+    assert "Running CodeGraph:** v1.6.6" in capsys.readouterr().out

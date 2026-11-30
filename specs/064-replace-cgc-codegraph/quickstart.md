@@ -1,0 +1,13 @@
+# CodeGraph cutover quickstart
+
+For structural lookup use `read_code.py find name|pattern|variable` or
+`read_code.py analyze callers|calls|impact|status`. The adapter opens the pinned
+CodeGraph 1.6.6 MCP proxy for one bounded request. The upstream daemon owns
+index reuse and synchronization. The proxy reports upstream pending files,
+version details, and tool errors. Use Semble for semantic search and
+`read_code.py window` for current source when CodeGraph reports pending files
+or is unavailable.
+
+`uv run --no-sync python scripts/pytest_guard.py run -- specs/064-replace-cgc-codegraph/.speckit/acceptance-tests/story-1.py`
+exercises native freshness and the CLI's diagnostic contract. Install the
+locked native executable with `npm ci` before running acceptance.

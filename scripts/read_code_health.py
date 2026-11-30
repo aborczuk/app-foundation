@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CodeGraphContext health and freshness gates for authoritative structural reads."""
+"""Native CodeGraph status and transitional CGC lifecycle helpers."""
 
 from __future__ import annotations
 
@@ -9,6 +9,16 @@ from dataclasses import dataclass
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+def native_codegraph_status(project_root: Path) -> tuple[int, str]:
+    """Report upstream status without starting a repository-owned recovery path."""
+    try:
+        from scripts import read_code_native
+    except ModuleNotFoundError:  # pragma: no cover - direct script execution
+        import read_code_native
+
+    return read_code_native.query(project_root, "status", {})
 
 
 @dataclass(frozen=True)
