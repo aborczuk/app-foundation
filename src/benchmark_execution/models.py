@@ -80,6 +80,9 @@ class BenchmarkEvent(BenchmarkModel):
     phase: Name | None = None
     name: Name | None = None
     attempt: Annotated[int, Field(strict=True, ge=1)] | None = None
+    status: Literal["completed", "failed", "unknown"] | None = None
+    source: Name | None = None
+    trace_id: TraceIdentifier | None = None
 
 
 class BenchmarkResult(TaskRunIdentity):

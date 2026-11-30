@@ -48,6 +48,10 @@
 <!-- speckit_implement_docs:entry_id=T011:runbook -->
 - Executed edit workflow validators append edit.validation timings and exit codes to benchmark-workflow.jsonl when the benchmark trace and artifact path are configured. Reused validation evidence produces no timing event. Command arguments, selectors and output stay out of the artifact.
 
+
+<!-- speckit_implement_docs:entry_id=T012:runbook -->
+- The Codex event adapter reads the isolated Harbor agent/codex.txt artifact. It joins completed Semble, CodeGraphContext and LSP MCP calls and shell commands to the task trace. Single standard read-code CLI calls receive read-code attribution. Compound and unrecognized commands remain shell events. Arguments and tool output are excluded. Per-tool tokens, timestamps, backend warmup, retry linkage and unfinished calls are unavailable in this source.
+
 ## Decision Log
 
 <!-- speckit_implement_docs:entry_id=T001:decision_log -->
@@ -82,3 +86,6 @@
 
 <!-- speckit_implement_docs:entry_id=T011:decision_log -->
 - T011 passed offline-qa-t011-20261130T022908Z. A real validator subprocess verified success and failure timing as well as cache reuse without a duplicate event.
+
+<!-- speckit_implement_docs:entry_id=T012:decision_log -->
+- T012 replayed actual T008 artifacts and observed a completed native Semble search and a failed read-code invocation on the foundation profile. CodeGraphContext and LSP event parsing has contract coverage and live calls remain part of T017. QA offline-qa-t012-20261130T023248Z.
