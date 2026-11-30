@@ -11,23 +11,23 @@ Engineers run repeatable local Docker benchmarks comparing vanilla Codex against
 
 ## Consumer & Context *(mandatory)*
 
-App-foundation maintainers and researchers execute local SWE-bench Pro V2 benchmark suites through Harbor and inspect OpenTelemetry traces in Langfuse to debug individual runs and compare configurations.
+App-foundation maintainers and researchers execute their own benchmark tasks locally through Harbor and inspect OpenTelemetry traces in Langfuse to debug individual runs and compare configurations.
 
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Execute Repeatable Multi-Configuration Benchmarks via Harbor (Priority: P1)
 
-An engineer runs identical SWE-bench Pro V2 tasks locally in Docker across multiple benchmark configurations—vanilla Codex, full app-foundation, full app-foundation minus individual components (ablations), and full app-foundation plus experimental components—controlling model, reasoning level, timeout, starting repository, verifier, and parallel execution, and receives structured benchmark outputs for every task.
+An engineer runs the same user-provided Harbor tasks locally in Docker across multiple benchmark configurations—vanilla Codex, full app-foundation, full app-foundation minus individual components (ablations), and full app-foundation plus experimental components—controlling model, reasoning level, timeout, starting repository, verifier, and parallel execution, and receives structured benchmark outputs for every task.
 
 **Why this priority**: Repeatable, isolated benchmark execution with configuration-driven ablations and verifier capture is the foundation for all performance and quality comparisons.
 
-**Independent Test**: Run a single SWE-bench Pro V2 task locally in Docker under both a vanilla Codex configuration and an app-foundation configuration, then toggle a component ablation via configuration only, and verify that each run completes with isolated verifier results, configuration ID, trace ID, wall-clock duration, and structured outputs.
+**Independent Test**: Run one user-provided Harbor task with a live model in Docker under vanilla Codex, full app-foundation, and a configuration-only component ablation. Hold the instructions, starting repository, verifier, model, reasoning level, and timeout constant. Confirm the selected component change took effect, check each recorded result against Harbor's verifier artifact, and verify isolated output bundles with distinct trace IDs.
 
 **Acceptance Scenarios**:
 
-1. **Given** a SWE-bench Pro V2 task and benchmark configurations for vanilla Codex and full app-foundation, **When** Harbor executes the task locally in Docker with specified model, reasoning level, timeout, starting repository, and verifier, **Then** each run executes identically isolated and produces the final verifier result, benchmark configuration identifier, OpenTelemetry trace ID, token/cost totals, wall-clock duration, component-level timing and token breakdown, and tool/retry/failure events.
+1. **Given** a user-provided Harbor task and benchmark configurations for vanilla Codex and full app-foundation, **When** Harbor executes the task locally in Docker with specified model, reasoning level, timeout, starting repository, and verifier, **Then** each run executes in isolation and produces the final verifier result, benchmark configuration identifier, OpenTelemetry trace ID, token/cost totals, wall-clock duration, component-level timing and token breakdown, and tool/retry/failure events.
 2. **Given** a full app-foundation configuration and an ablation or experimental configuration (full minus an individual component or full plus an experimental component), **When** the engineer switches configurations and reruns the task, **Then** the component change takes effect through configuration alone with no changes to benchmark execution code.
-3. **Given** a batch of multiple SWE-bench Pro V2 tasks and a configured parallelism limit, **When** Harbor executes tasks in parallel, **Then** each task runs in an isolated container with its own unique run/trace identifier and output bundle without cross-task interference.
+3. **Given** a batch of multiple user-provided Harbor tasks and a configured parallelism limit, **When** Harbor executes tasks in parallel, **Then** each task runs in an isolated container with its own unique run/trace identifier and output bundle without cross-task interference.
 4. **Given** a task that fails verification or exceeds its configured timeout, **When** Harbor finishes or terminates the run, **Then** the framework still records the failure or timeout verifier outcome, trace ID, elapsed duration, and available execution telemetry.
 
 ---
@@ -105,8 +105,8 @@ flowchart TD
 
 ## Data & State Preconditions *(mandatory)*
 
-- A local Docker runtime is running and able to build or launch SWE-bench Pro V2 task containers.
-- Target SWE-bench Pro V2 task definitions, starting repository states, and verifiers are accessible to Harbor.
+- A local Docker runtime is running and able to build or launch the selected Harbor task containers.
+- The user-provided task definitions, instructions, starting repository states, and verifiers are accessible to Harbor.
 - Named benchmark configurations (vanilla Codex, full app-foundation, component ablations, experimental variants) exist with valid model, reasoning level, and timeout parameters.
 - Required model provider credentials and Langfuse OTLP endpoint credentials are configured in the execution environment before launching benchmark runs.
 - Every Harbor task execution is assigned a unique benchmark run ID, task ID, configuration identifier, and root OpenTelemetry trace identifier before agent execution starts.
@@ -115,7 +115,7 @@ flowchart TD
 
 | Direction | Description | Format |
 | :-- | :-- | :-- |
-| Input | SWE-bench Pro V2 task selection, benchmark configuration (vanilla Codex, full app-foundation, component ablations, or experimental variants), model, reasoning level, timeout, starting repository, verifier, and parallelism settings | Caller-defined |
+| Input | User-provided Harbor task selection, benchmark configuration (vanilla Codex, full app-foundation, component ablations, or experimental variants), model, reasoning level, timeout, starting repository, verifier, and parallelism settings | Caller-defined |
 | Output | Per-task benchmark output bundle (verifier result, configuration identifier, OpenTelemetry trace ID, token/cost totals, wall-clock duration, component-level timing and token breakdown, and tool/retry/failure events) plus OpenTelemetry traces exported to Langfuse | Caller-defined |
 
 ## Constraints & Non-Goals *(mandatory)*
@@ -127,20 +127,21 @@ flowchart TD
 - Must NOT mutate the host repository outside designated benchmark output and telemetry locations.
 
 **Adopted dependencies**:
-- **Harbor** — owns local Docker execution of SWE-bench Pro V2 tasks, configuration parameterization, parallel task execution, timeout enforcement, and final verifier outcome capture. Requires: integration, configuration mapping, container execution wiring, and verification.
+- **Harbor** — owns local Docker execution of user-provided tasks, configuration parameterization, parallel task execution, timeout enforcement, and final verifier outcome capture. Requires: integration, configuration mapping, container execution wiring, and verification.
 - **OpenTelemetry** — provides distributed tracing and event instrumentation across app-foundation components, model calls, shell commands, edits, tests, QA, retries, startup/warmup, and final verification. Requires: SDK/exporter setup, span/event attribute schema, cross-process trace propagation, and verification.
 - **Langfuse** — ingests OpenTelemetry traces and provides the interactive analytics UI for per-run inspection and cross-configuration comparison. Requires: OTLP ingestion configuration, verifier outcome linkage, and analytics verification.
 
 **Out of scope**:
 - Cloud-hosted or multi-node distributed benchmark cluster orchestration.
 - Building a custom web analytics UI to replace Langfuse.
+- Official SWE-bench Pro V2 compatibility, live comparisons on that dataset, and validation under the publisher's execution protocol.
 - Authoring or altering SWE-bench Pro V2 benchmark tasks or their verifier grading rules.
 
 ## Requirements *(mandatory)*
 
 ### Functional Requirements
 
-- **FR-001**: System MUST execute SWE-bench Pro V2 tasks locally in Docker via Harbor with configurable model, reasoning level, timeout, starting repository, and verifier.
+- **FR-001**: System MUST execute user-provided Harbor tasks locally in Docker with configurable model, reasoning level, timeout, starting repository, and verifier.
 - **FR-002**: System MUST execute identical Harbor tasks across selectable benchmark configurations including vanilla Codex, full app-foundation, full app-foundation minus individual components, and full app-foundation plus experimental components.
 - **FR-003**: System MUST enable component ablations and experimental variants purely through configuration changes without modifying benchmark execution code.
 - **FR-004**: System MUST support parallel Harbor task execution with isolated containers, isolated output bundles, and distinct per-task trace/run identifiers.
@@ -172,4 +173,8 @@ flowchart TD
 
 ## Definition of Done *(mandatory)*
 
-In local production SWE-bench Pro V2 Docker runs, engineers can execute vanilla Codex, full app-foundation, and configuration-only component ablations through Harbor, receive complete seven-field benchmark outputs joined to full OpenTelemetry traces, and inspect individual runs and cross-configuration cost, token, latency, retry, and failure analytics in Langfuse.
+Engineers can execute the same user-provided Harbor task locally in Docker with a live model under vanilla Codex, full app-foundation, and a configuration-only component ablation. Live verification covers the selected component change, verifier outcomes, parallel isolation, and failure and timeout handling. Engineers receive complete seven-field benchmark outputs joined to full OpenTelemetry traces and can inspect individual runs and cross-configuration cost, token, latency, retry, and failure analytics in Langfuse.
+
+## Scope Change
+
+On 2026-11-29, the feature owner changed the acceptance benchmark from official SWE-bench Pro V2 tasks to a user-provided Harbor task. The official pilot surfaced host requirements for the publisher's container network policy. Official dataset compatibility, live comparisons on that dataset, and verification of the publisher's protocol are follow-up work. T008 remains the live execution gate for the subsequent telemetry and analytics tasks.

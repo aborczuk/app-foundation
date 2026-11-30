@@ -13,19 +13,19 @@
 
 **Goal**: Run identical selected tasks with configuration-driven variants and preserve isolated results.
 
-**Independent Test**: Run one real Harbor task under baseline, foundation and an ablation, then verify isolated outputs, settings and verifier results.
+**Independent Test**: Run the same user-provided Harbor task with a live model under baseline, foundation and a configuration-only ablation, then verify isolated outputs, effective profile settings and results against Harbor's verifier artifacts.
 
 ### Acceptance Criteria
 
 - Harbor receives model, reasoning, task, timeout, verifier and bounded concurrency; profiles change the actual container setup without code edits.
 - Every task, including timeout and failure, has a unique identity and local bundle; concurrent tasks do not leak state or overwrite results.
-- A live Docker/Harbor check confirms baseline, foundation and ablation behavior, isolation and failure handling.
+- Live Docker/Harbor checks confirm all three profiles execute the same user-provided task, the ablation changes the selected component, and parallel isolation, failure and timeout handling work.
 
 - [X] T004 [US1] Map validated task selections and profiles to the pinned Harbor agent and execution settings in `src/benchmark_execution/harbor_adapter.py` and `tests/benchmark_execution/test_harbor_adapter.py` (PL-02; depends on T001-T003).
 - [X] T005 [US1] Implement bounded batch orchestration and task-scoped paths with cancellation and timeout handling in `src/benchmark_execution/runner.py` and `tests/benchmark_execution/test_runner.py` (PL-02; depends on T004).
 - [X] T006 [US1] Collect authoritative Harbor verifier outcomes and persist atomic per-task bundles for success, failure and timeout in `src/benchmark_execution/results.py` and `tests/benchmark_execution/test_results.py` (PL-03; depends on T002 and T005).
 - [X] T007 [US1] Provide configuration-driven invocation and reproducible profile examples in `scripts/benchmark_run.py` and `config/benchmark_profiles.example.yaml` (PL-02; depends on T003-T006).
-- [ ] T008 [US1] Verify real Docker/Harbor baseline, foundation and ablation runs plus concurrency and timeout in `tests/integration/benchmark_execution/test_harbor_live.py` (PL-07; depends on T007).
+- [ ] T008 [US1] Verify a user-provided Harbor task with a live model in Docker across baseline, foundation and a configuration-only ablation, plus parallel isolation, failure and timeout handling in `tests/integration/benchmark_execution/test_harbor_live.py` (PL-07; depends on T007).
 
 ## Phase 3: User Story 2 - Correlated Execution Instrumentation (Priority: P2)
 

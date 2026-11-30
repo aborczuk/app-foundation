@@ -273,7 +273,7 @@ flowchart LR
 - Profiles must change components through configuration; verify that each advertised ablation actually changes the container configuration and that the vanilla baseline has no foundation injection.
 - Inventory every requested model/tool/phase signal against real supported runtime interfaces. Where a third-party process exposes no data, record unknown with provenance and raise a capability gap; do not fabricate spans, tokens, costs or cross-process context. The spec's full-attribution success criteria remain unproven until live evidence exists.
 - Flush on orderly shutdown where possible; process termination can lose in-flight spans. Persist verifier and local bundle independently of exporter success; bound retries and report export state.
-- Test contract and failure cases plus a real Docker/Harbor baseline and foundation run, parallel isolation, timeout, and an actual Langfuse ingestion and outcome lookup. Report unavailable credentials/services as unverified, not passed.
+- Test contracts and verify the same user-provided Harbor task with a live model in Docker across baseline, foundation and a configuration-only ablation. Check verifier outcomes, parallel isolation, failure and timeout handling, and actual Langfuse ingestion and outcome lookup. Report unavailable services or credentials as unverified.
 
 ## Design Slices
 
@@ -303,7 +303,7 @@ flowchart LR
 
 ### Slice PL-07 - Live verification and operator guide
 - Estimate: high
-- Implementation Directive: Verify real Harbor/Docker runs across baseline, foundation and an ablation including concurrency and timeout, and live Langfuse trace/outcome inspection; document setup, commands, data coverage and unresolved limitations.
+- Implementation Directive: Verify live Docker/Harbor execution of the same user-provided task across baseline, foundation and a configuration-only ablation. Verify parallel isolation, failure and timeout handling, and live Langfuse trace and outcome inspection. Document setup, commands, data coverage and unresolved limitations.
 
 ## Plan Completion Summary
 

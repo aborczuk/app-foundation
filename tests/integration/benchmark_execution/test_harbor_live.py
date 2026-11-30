@@ -68,10 +68,10 @@ def test_live_docker_verifier_and_timeout(tmp_path: Path) -> None:
 
 
 def test_live_codex_profile_variants(tmp_path: Path) -> None:
-    """Run the same selected SWE-bench tasks through the three primary profiles."""
+    """Run the same user-provided Harbor tasks through the three primary profiles."""
     selected = os.getenv("HARBOR_LIVE_TASKS")
     if not selected:
-        pytest.skip("set HARBOR_LIVE_TASKS to selected SWE-bench Pro V2 task directories")
+        pytest.skip("set HARBOR_LIVE_TASKS to user-provided Harbor task directories")
     assert any(os.getenv(name) for name in ("OPENAI_API_KEY", "CODEX_AUTH_JSON_PATH", "CODEX_FORCE_AUTH_JSON")), (
         "Configure OpenAI or explicitly authorized Codex credentials for the live Harbor run"
     )
