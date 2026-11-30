@@ -1,0 +1,108 @@
+{
+  "artifact_kind": "spec_details",
+  "artifacts": {
+    "plan_md": "/Users/andreborczuk/app-foundation/specs/064-replace-cgc-codegraph/plan.md"
+  },
+  "design_slices": [
+    {
+      "estimate": "high",
+      "file_symbol_seams": [],
+      "file_symbol_seams_raw": "",
+      "implementation_directive": "Make the versioned upstream binary available for testing without changing active MCP registration. Add contract checks and live MCP cases for supported Python relationships, pending status, automatic watch updates, and disconnected first-query reconciliation. Preserve actual tool evidence and make the passing live proof a dependency of the cutover.",
+      "slice_id": "PL-01",
+      "title": "Pin CodeGraph and prove live native behavior",
+      "why": ""
+    },
+    {
+      "estimate": "high",
+      "file_symbol_seams": [],
+      "file_symbol_seams_raw": "",
+      "implementation_directive": "Point checked-in agent registrations and the prepared Harbor profile at the pinned native CodeGraph server and the correct project root. Expose the needed upstream queries and preserve notices. Map the required structural read commands and callers to upstream operations. Contract-test settings and preserve Semble, LSP, and bounded reads.",
+      "slice_id": "PL-02",
+      "title": "Switch native registrations and structural commands",
+      "why": ""
+    },
+    {
+      "estimate": "high",
+      "file_symbol_seams": [],
+      "file_symbol_seams_raw": "",
+      "implementation_directive": "After native proof and cutover, remove active CGC/Kuzu dependencies, wrappers, bootstrap warming, refresh logic, health architecture, configuration, and graph-only evidence. Preserve cache and generic edit and validation evidence. Scope local state handling to ignore rules and active code, with no recursive cleanup of mixed runtime directories.",
+      "slice_id": "PL-03",
+      "title": "Remove repository-owned CGC lifecycle",
+      "why": ""
+    },
+    {
+      "estimate": "medium",
+      "file_symbol_seams": [],
+      "file_symbol_seams_raw": "",
+      "implementation_directive": "Update active agent and operator instructions and the benchmark image setup. Run live native verification again against the cutover, regress the preserved discovery commands, and verify lifecycle absence during bootstrap, edit, validation, and commit. Record each user-story acceptance result and keep historical evidence intact.",
+      "slice_id": "PL-04",
+      "title": "Verify and document the production workflow",
+      "why": ""
+    }
+  ],
+  "domains": {
+    "reasoning": {
+      "api integration": "Map native MCP structural tools and freshness signals and distinguish them from the upstream CLI.",
+      "environment": "Resolve the pinned upstream executable and checkout root for desktop, shell, and prepared Harbor images.",
+      "ops governance": "Cut over bootstrap, validation, registrations, and active instructions without taking ownership of the new index.",
+      "resilience": "Define behavior when the watcher, index, or supported symbol coverage is unavailable.",
+      "security": "Verify the upstream package source and disable its usage telemetry in repository-managed invocations.",
+      "testing": "Require a live native MCP proof for edits and reconnect before retiring CGC."
+    },
+    "relevant": [
+      "api integration",
+      "environment",
+      "resilience",
+      "testing",
+      "security",
+      "ops governance"
+    ]
+  },
+  "feature_id": "064",
+  "risk": {
+    "external_dependency_uncertainty": "high",
+    "human_operator_dependency": "medium",
+    "overall": "high",
+    "repo_uncertainty": "high",
+    "requirement_clarity": "medium",
+    "runtime_side_effect_risk": "high",
+    "state_data_migration_risk": "medium"
+  },
+  "routing": {
+    "architecture_diagram": true,
+    "external_research": true,
+    "plan_level": "comprehensive",
+    "relevant_domains": [
+      "api integration",
+      "environment",
+      "resilience",
+      "testing",
+      "security",
+      "ops governance"
+    ],
+    "routing_reason": "The native CodeGraph MCP and installation surfaces are new to this repository. Upstream behavior and process ownership determine whether the cutover meets the spec.",
+    "sketch_level": "expanded"
+  },
+  "schema_version": "1.0.0",
+  "strategy": {
+    "architecture_diagram": true,
+    "architecture_strategy": true,
+    "expanded_design_notes": true,
+    "external_research": true,
+    "net_new_surface": true,
+    "strategy_reason": "The native CodeGraph MCP and installation surfaces are new to this repository. Upstream behavior and process ownership determine whether the cutover meets the spec."
+  },
+  "tasking": {
+    "hud_generation": "generative",
+    "mode": "generative",
+    "task_detail_source": "command_fill"
+  },
+  "triage": {
+    "duplicate": false,
+    "duplicate_matches": [],
+    "duplicate_reason": "Features 060 and 061 retained CGC. Feature 062 removed the commit refresh path and still configures CGC in Harbor.",
+    "risk_level": "high",
+    "tshirt_size": "l"
+  }
+}
