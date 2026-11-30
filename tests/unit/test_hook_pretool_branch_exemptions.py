@@ -36,6 +36,23 @@ def test_allows_new_spec_markdown_payload_on_non_feature_branch(monkeypatch, cap
     assert stdout == ""
 
 
+def test_allows_non_markdown_spec_payload_on_non_feature_branch(monkeypatch, capsys) -> None:
+    """The dispatcher should allow any repository-local path beneath specs."""
+    stdout = _run_hook(
+        {
+            "tool_name": "Write",
+            "tool_input": {
+                "file_path": "specs/999-example/metrics.json",
+                "content": "{}\n",
+            },
+        },
+        monkeypatch,
+        capsys,
+    )
+
+    assert stdout == ""
+
+
 def test_allows_governance_markdown_payload_on_non_feature_branch(monkeypatch, capsys) -> None:
     """The dispatcher should allow governance Markdown edits outside feature branches."""
     stdout = _run_hook(
@@ -78,6 +95,7 @@ def test_redacts_apply_patch_payload_before_delegated_guards(monkeypatch, capsys
     seen_payload: dict[str, Any] = {}
 
     def guard_main() -> int:
+        """Simulate a delegated hook that denies after recording its payload."""
         seen_payload.update(json.loads(sys.stdin.read()))
         print(
             json.dumps(
