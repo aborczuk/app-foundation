@@ -64,6 +64,10 @@
 <!-- speckit_implement_docs:entry_id=T015:runbook -->
 - The post-edit hook writes edit.tracking timing and outcome to the task trace when the benchmark artifact is configured. It records the unique repo-local path count and exit status while keeping file paths, validator commands, and index work out of the measurement.
 
+
+<!-- speckit_implement_docs:entry_id=T016:runbook -->
+- The behavioral QA CLI records qa.attempt duration, verdict, exit code and the explicit positive attempt number supplied in its payload. Attempts greater than one appear as retries in the benchmark bundle. QA payload contents, test output and file names stay out of the workflow artifact.
+
 ## Decision Log
 
 <!-- speckit_implement_docs:entry_id=T001:decision_log -->
@@ -110,3 +114,6 @@
 
 <!-- speckit_implement_docs:entry_id=T015:decision_log -->
 - Verified hook stdin, real state persistence, the existing filesystem failure path, and bundle attribution in child processes. QA passed in offline-qa-t015-20261130T144049Z.
+
+<!-- speckit_implement_docs:entry_id=T016:decision_log -->
+- Ran real behavioral QA subprocesses with failing and passing pytest checks and verified the first failure and second retry in one result bundle. QA passed in offline-qa-t016-20261130T144448Z.

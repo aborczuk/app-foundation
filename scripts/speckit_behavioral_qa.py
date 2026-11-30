@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -38,6 +39,7 @@ def _run(cmd: list[str], cwd: Path, timeout: int = 300) -> tuple[int, str, str]:
 
 
 def _json_print(payload: dict[str, Any]) -> None:
+    """Print the structured QA result for command callers."""
     print(json.dumps(payload, indent=2, sort_keys=True))
 
 
@@ -262,7 +264,7 @@ def _check_acceptance_in_diff(
 
 
 def main(argv: list[str] | None = None) -> int:
-    """CLI entrypoint for behavioral QA agent."""
+    """Evaluate a QA payload and record the observed attempt when tracing is active."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--payload-file", required=True)
     parser.add_argument("--result-file")
@@ -301,6 +303,16 @@ def main(argv: list[str] | None = None) -> int:
     result["feature_id"] = feature_id
     result["task_id"] = task_id
 
+    measurement = None
+    if os.environ.get("BENCHMARK_WORKFLOW_LOG"):
+        from benchmark_execution.workflow_events import begin_workflow_event
+
+        attempt = payload.get("attempt")
+        if type(attempt) is int and attempt > 0:
+            measurement = begin_workflow_event("qa.attempt", attempt=attempt)
+        else:
+            measurement = begin_workflow_event("qa.attempt")
+
     # Resolve feature directory
     specs_root = repo_root / "specs"
     feature_dirs = list(specs_root.glob(f"{feature_id}-*"))
@@ -309,6 +321,8 @@ def main(argv: list[str] | None = None) -> int:
         _json_print(result)
         if result_path:
             result_path.write_text(json.dumps(result, indent=2, sort_keys=True), encoding="utf-8")
+        if measurement is not None:
+            measurement.finish(exit_code=1, verdict=VERDICT_FIX_REQUIRED)
         return 1
 
     feature_dir = feature_dirs[0]
@@ -371,7 +385,10 @@ def main(argv: list[str] | None = None) -> int:
         result_path.parent.mkdir(parents=True, exist_ok=True)
         result_path.write_text(json.dumps(result, indent=2, sort_keys=True), encoding="utf-8")
 
-    return 0 if result["verdict"] == VERDICT_PASS else 1
+    exit_code = int(result["verdict"] != VERDICT_PASS)
+    if measurement is not None:
+        measurement.finish(exit_code=exit_code, verdict=result["verdict"])
+    return exit_code
 
 
 if __name__ == "__main__":
