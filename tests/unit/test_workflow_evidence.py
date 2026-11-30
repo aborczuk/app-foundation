@@ -169,30 +169,6 @@ def test_validation_evidence_record_and_verify_roundtrip(tmp_path: Path) -> None
     assert we.has_valid_evidence(repo, validator_id="ruff", paths=touched, selectors=touched) is False
 
 
-def test_freshness_state_transitions_per_backend_and_scope(tmp_path: Path) -> None:
-    """Freshness tracking must support stale, current, and unverifiable per backend and scope."""
-    we = _load_workflow_evidence()
-    repo = _init_sample_repo(tmp_path)
-
-    we.mark_paths_stale(repo, ["src/sample.py", "specs/060/spec.md"])
-    state = we.load_freshness_state(repo)
-    assert state.get_status("codegraph", "src") == "stale"
-    assert state.get_status("vector", "src") == "stale"
-    assert state.get_status("vector", "specs") == "stale"
-    assert we.stale_scopes_for_backend(repo, "codegraph") == ["src"]
-
-    we.mark_scope_current(repo, backend="codegraph", scope="src", edit_signature="sig-1")
-    updated = we.load_freshness_state(repo)
-    assert updated.get_status("codegraph", "src") == "current"
-    assert updated.get_entry("codegraph", "src").edit_signature == "sig-1"
-    assert we.stale_scopes_for_backend(repo, "codegraph") == []
-
-    we.mark_scope_unverifiable(repo, backend="vector", scope="src", error="index lock timeout")
-    failed = we.load_freshness_state(repo)
-    assert failed.get_status("vector", "src") == "unverifiable"
-    assert "index lock timeout" in failed.get_entry("vector", "src").last_error
-
-
 def test_repo_local_tool_env_isolates_home_and_xdg_inside_repo(tmp_path: Path) -> None:
     """repo_local_tool_env must route HOME, XDG_*, UV, Semble, and CGC into repo .codegraphcontext."""
     we = _load_workflow_evidence()

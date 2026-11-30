@@ -55,11 +55,6 @@
           },
           {
             "type": "command",
-            "command": "python3 scripts/hook_enforce_refresh_guard.py",
-            "statusMessage": "Enforcing guarded refresh execution..."
-          },
-          {
-            "type": "command",
             "command": "python3 scripts/hook_enforce_git_diff_guard.py",
             "statusMessage": "Enforcing guarded git diff execution..."
           },
@@ -78,7 +73,7 @@
           {
             "type": "command",
             "command": "python3 scripts/hook_posttool_edit_validation.py",
-            "statusMessage": "Running post-edit validation and scoped refresh..."
+            "statusMessage": "Recording changed paths..."
           }
         ]
       }

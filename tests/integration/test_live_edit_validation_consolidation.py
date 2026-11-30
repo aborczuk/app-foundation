@@ -1,4 +1,4 @@
-"""Live-backend integration tests for consolidated edit validation, freshness, and isolation."""
+"""Live-backend integration tests for consolidated edit validation and isolation."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from scripts import edit_code, git_pre_commit_lint, hook_posttool_edit_validation, read_code_health
+from scripts import edit_code, git_pre_commit_lint, hook_posttool_edit_validation
 from scripts import workflow_evidence as we
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -41,8 +41,18 @@ def test_live_inconsistent_multi_file_edit_edit_code_evidence_and_git_hook_fallb
     (tmp_path / "pyproject.toml").write_text("[tool.ruff]\nline-length = 100\n", encoding="utf-8")
     (tmp_path / "uv.lock").write_text("version = 1\n", encoding="utf-8")
 
-    # Symlink repo scripts and .venv so edit_code and git_pre_commit_lint run real repo guards.
-    (tmp_path / "scripts").symlink_to(REPO_ROOT / "scripts", target_is_directory=True)
+    # Give the hook and its entrypoint fixture-local paths for repository discovery.
+    scripts_dir = tmp_path / "scripts"
+    scripts_dir.mkdir()
+    for source in (REPO_ROOT / "scripts").glob("*.py"):
+        if source.name == "git_pre_commit_lint.py":
+            shutil.copyfile(source, scripts_dir / source.name)
+        else:
+            (scripts_dir / source.name).symlink_to(source)
+    hooks_dir = tmp_path / ".githooks"
+    hooks_dir.mkdir()
+    shutil.copy2(REPO_ROOT / ".githooks" / "pre-commit", hooks_dir / "pre-commit")
+    assert _run_git(tmp_path, "config", "core.hooksPath", str(hooks_dir)).returncode == 0
     if (REPO_ROOT / ".venv").is_dir():
         (tmp_path / ".venv").symlink_to(REPO_ROOT / ".venv", target_is_directory=True)
 
@@ -62,7 +72,7 @@ def test_live_inconsistent_multi_file_edit_edit_code_evidence_and_git_hook_fallb
         == []
     )
     assert we.load_changed_paths(tmp_path) == ["src/alpha.py", "src/beta.py"]
-    assert we.load_freshness_state(tmp_path).get_status("codegraph", "src") == "stale"
+    assert not (we.workflow_state_dir(tmp_path) / "freshness.json").exists()
 
     # 2. Direct commit without evidence on broken file -> pre-commit fallback runs real ruff and rejects.
     assert _run_git(tmp_path, "add", "src/alpha.py", "src/beta.py").returncode == 0
@@ -128,18 +138,23 @@ def test_live_inconsistent_multi_file_edit_edit_code_evidence_and_git_hook_fallb
     assert _run_git(tmp_path, "add", "src/beta.py").returncode == 0
     assert git_pre_commit_lint.run_pre_commit_lint() != 0
 
-
-def test_live_on_demand_codegraph_freshness_and_clean_repeat_read() -> None:
-    """Live on-demand freshness: stale codegraph scope refreshes once, clean repeat triggers zero refreshes."""
-    we.mark_paths_stale(REPO_ROOT, ["scripts/workflow_evidence.py"])
-    assert "scripts" in we.stale_scopes_for_backend(REPO_ROOT, "codegraph")
-
-    # First authoritative freshness check runs real cgc_safe_index.py for stale 'scripts' scope.
-    assert read_code_health.ensure_codegraph_fresh_for_read(REPO_ROOT) is True
-    assert "scripts" not in we.stale_scopes_for_backend(REPO_ROOT, "codegraph")
-
-    # Clean repeat triggers zero refreshes.
-    assert read_code_health.ensure_codegraph_fresh_for_read(REPO_ROOT) is True
+    # 6. Restore the file and commit through the normal sync path with no graph state.
+    beta.write_text(
+        '"""Beta."""\n\nfrom __future__ import annotations\n\n\ndef compute(x: int) -> int:\n    """Double x."""\n    return x * 2\n',
+        encoding="utf-8",
+    )
+    invoked.clear()
+    assert edit_code._run_sync(
+        ["src/alpha.py", "src/beta.py", "tests/test_alpha.py"],
+        [str(test_file)],
+        commit_message="Verify normal edit closeout",
+        no_push=True,
+        changed_only=False,
+    ) == 0
+    assert invoked == []
+    assert _run_git(tmp_path, "log", "-1", "--format=%s").stdout.strip() == "Verify normal edit closeout"
+    assert we.load_changed_paths(tmp_path) == []
+    assert not (we.workflow_state_dir(tmp_path) / "freshness.json").exists()
 
 
 def test_live_bootstrap_session_without_structural_runtime(tmp_path: Path) -> None:

@@ -15,3 +15,7 @@ locked native executable with `npm ci` before running acceptance.
 Session bootstrap prepares the UV cache and reports `bootstrap_ok`. A cache
 setup failure reports `detail` and exits nonzero. CodeGraph starts through its
 own MCP registration when a client connects.
+
+The edit hook records changed paths. `edit_code.py sync` runs validation,
+records evidence, and clears tracked paths after committing. Git pre-commit
+still validates staged content when matching validation evidence is absent.

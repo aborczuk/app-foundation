@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PostToolUse hook: record changed repo-local paths and mark affected discovery scopes stale."""
+"""PostToolUse hook for recording changed repo-local paths."""
 
 from __future__ import annotations
 
@@ -31,7 +31,6 @@ def run_posttool_request(payload: dict) -> list[str]:
     failures = []
     try:
         workflow_evidence.record_changed_paths(ROOT, changed_paths)
-        workflow_evidence.mark_paths_stale(ROOT, changed_paths)
     except OSError as exc:
         failures.append(f"edit tracking failed: {exc}")
     if measurement is not None:

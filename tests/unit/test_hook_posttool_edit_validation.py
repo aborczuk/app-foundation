@@ -10,11 +10,11 @@ from scripts import hook_posttool_edit_validation as hook
 from scripts import workflow_evidence as we
 
 
-def test_run_posttool_request_tracks_changed_paths_and_marks_stale_without_validators_or_refresh(
+def test_run_posttool_request_tracks_python_paths_without_subprocesses(
     monkeypatch,
     tmp_path: Path,
 ) -> None:
-    """Intermediate multi-file Python edits must track paths and mark stale with zero validators/refresh."""
+    """Record intermediate Python edits without starting any subprocesses."""
     src_dir = tmp_path / "src"
     scripts_dir = tmp_path / "scripts"
     src_dir.mkdir(parents=True, exist_ok=True)
@@ -42,18 +42,14 @@ def test_run_posttool_request_tracks_changed_paths_and_marks_stale_without_valid
     assert subprocess_calls == []
     assert we.load_changed_paths(tmp_path) == ["scripts/module_b.py", "src/module_a.py"]
 
-    freshness = we.load_freshness_state(tmp_path)
-    assert freshness.get_status("codegraph", "src") == "stale"
-    assert freshness.get_status("codegraph", "scripts") == "stale"
-    assert freshness.get_status("vector", "src") == "stale"
-    assert freshness.get_status("vector", "scripts") == "stale"
+    assert not (we.workflow_state_dir(tmp_path) / "freshness.json").exists()
 
 
-def test_run_posttool_request_marks_non_python_docs_stale_without_validators_or_refresh(
+def test_run_posttool_request_tracks_documentation_paths(
     monkeypatch,
     tmp_path: Path,
 ) -> None:
-    """Non-Python spec/doc edits should track paths and mark vector scope stale without refresh."""
+    """Record spec edits without starting any subprocesses."""
     specs_dir = tmp_path / "specs" / "060-demo"
     specs_dir.mkdir(parents=True, exist_ok=True)
     doc = specs_dir / "spec.md"
@@ -70,9 +66,7 @@ def test_run_posttool_request_marks_non_python_docs_stale_without_validators_or_
     assert hook.run_posttool_request(payload) == []
     assert we.load_changed_paths(tmp_path) == ["specs/060-demo/spec.md"]
 
-    freshness = we.load_freshness_state(tmp_path)
-    assert freshness.get_status("vector", "specs") == "stale"
-    assert freshness.get_status("codegraph", "specs") == "current"
+    assert not (we.workflow_state_dir(tmp_path) / "freshness.json").exists()
 
 
 def test_run_posttool_request_ignores_paths_outside_repo(monkeypatch, tmp_path: Path) -> None:

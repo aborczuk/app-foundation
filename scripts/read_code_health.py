@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -76,35 +75,3 @@ def codegraph_supports_file(file_path: Path) -> bool:
         ".c", ".cpp", ".go", ".h", ".hpp", ".java", ".js", ".jsx",
         ".mjs", ".py", ".pyi", ".rs", ".ts", ".tsx",
     }
-
-
-def ensure_codegraph_fresh_for_read(repo_root: Path | None = None) -> bool:
-    """Refresh stale CGC scopes before authoritative reads and fail closed."""
-    try:
-        from scripts import workflow_evidence as evidence
-    except ModuleNotFoundError:
-        import workflow_evidence as evidence
-
-    root = (repo_root or REPO_ROOT).resolve()
-    stale_scopes = evidence.stale_scopes_for_backend(root, "codegraph")
-    if not stale_scopes:
-        return True
-    safe_index = root / "scripts" / "cgc_safe_index.py"
-    signature = codegraph_current_edit_signature(root)
-    env = evidence.repo_local_tool_env(root)
-    for scope in stale_scopes:
-        scope_dir = root / scope
-        if not scope_dir.is_dir():
-            evidence.mark_scope_current(root, backend="codegraph", scope=scope, edit_signature=signature)
-            continue
-        proc = subprocess.run(
-            [sys.executable, str(safe_index), str(scope_dir)],
-            cwd=str(root), env=env, capture_output=True, text=True, check=False,
-        )
-        if proc.returncode != 0:
-            detail = (proc.stderr or proc.stdout or f"exit code {proc.returncode}").strip()
-            evidence.mark_scope_unverifiable(root, backend="codegraph", scope=scope, error=detail)
-            print(f"ERROR: codegraph freshness refresh failed for {scope}: {detail}", file=sys.stderr)
-            return False
-        evidence.mark_scope_current(root, backend="codegraph", scope=scope, edit_signature=signature)
-    return True
