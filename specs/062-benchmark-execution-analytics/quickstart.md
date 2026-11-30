@@ -28,6 +28,10 @@
 <!-- speckit_implement_docs:entry_id=T006:runbook -->
 - Inspect result.json for the task bundle and harbor/trial for Harbor evidence. A binary verifier reward determines pass or fail even if the launcher reports an error. Missing rewards can indicate timeout, error or unknown.
 
+
+<!-- speckit_implement_docs:entry_id=T007:runbook -->
+- Install the benchmark extra and Harbor 0.27.0, then run `uv run --no-sync python scripts/benchmark_run.py --config config/benchmark_profiles.example.yaml --profile baseline --task /path/to/task --output-dir /path/to/runs`. Repeat with the same task under the selected profile. The MCP examples expect the foundation runtime at /opt/app-foundation in the task image.
+
 ## Decision Log
 
 <!-- speckit_implement_docs:entry_id=T001:decision_log -->
@@ -47,3 +51,6 @@
 
 <!-- speckit_implement_docs:entry_id=T006:decision_log -->
 - Publish complete bundles with atomic create and validate the task identity before writing; use null for unobserved token and cost values. QA offline-qa-t006-20261130T011804Z.
+
+<!-- speckit_implement_docs:entry_id=T007:decision_log -->
+- Run summaries print aggregate outcomes and the bundle directory. Each local bundle receives an SDK-assigned trace ID. The example variants were accepted by Harbor print-config. Full container execution and trace propagation have separate gates. QA offline-qa-t007-20261130T012131Z.

@@ -2,6 +2,8 @@
 
 import asyncio
 import json
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -39,6 +41,13 @@ print(task, flush=True)
 time.sleep(30 if task == "slow" else 0.25)
 with Path("times").open("a") as handle:
     handle.write(f"\\n{time.monotonic()}")
+trial = Path(config["jobs_dir"]) / config["job_name"] / "local-test"
+trial.mkdir(parents=True)
+(trial / "result.json").write_text(json.dumps({
+    "schema_version": 1,
+    "task_id": {"path": config["tasks"][0]["path"]},
+    "verifier_result": {"rewards": {"reward": int(task != "failure")}},
+}))
 raise SystemExit(1 if task == "failure" else 0)
 """, encoding="utf-8")
     executable.chmod(0o700)
@@ -118,3 +127,27 @@ def test_cancel_interrupts_active_harbor_process(tmp_path: Path, cli: Path) -> N
 
     asyncio.run(cancel_active_job())
     assert (attempt_dir / "stopped").is_file()
+
+
+def test_benchmark_command_reports_saved_results(tmp_path: Path, cli: Path) -> None:
+    """Exercise the entry point from profile selection through its compact run summary."""
+    pytest.importorskip("opentelemetry.sdk.trace", reason="requires the benchmark extra")
+    arguments = _arguments(tmp_path, cli, "first", "failure")
+    root = Path(__file__).resolve().parents[2]
+    tasks = arguments["task_paths"]
+    output = tmp_path / "runs"
+    completed = subprocess.run([
+        sys.executable, str(root / "scripts" / "benchmark_run.py"),
+        "--config", str(root / "config" / "benchmark_profiles.example.yaml"),
+        "--profile", "baseline", "--run-id", "cli-smoke", "--output-dir", str(output),
+        "--task", str(tasks[0]), "--task", str(tasks[1]), "--wall-timeout", "5",
+    ], env=os.environ | {"PATH": f"{cli.parent}{os.pathsep}{os.environ['PATH']}"},
+        capture_output=True, text=True, check=False, timeout=10)
+    assert completed.returncode == 1, completed.stderr
+    summary = json.loads(completed.stdout)
+    assert summary["outcomes"] == {"failed": 1, "passed": 1}
+    directory = output / "cli-smoke" / "baseline"
+    assert Path(summary["result_directory"]) == directory
+    results = [json.loads((directory / task.name / "result.json").read_text()) for task in tasks]
+    assert len({result["trace_id"] for result in results}) == 2
+    assert [result["verifier_result"]["status"] for result in results] == ["passed", "failed"]
