@@ -31,6 +31,7 @@ class HarborAttempt:
     state: AttemptState
     return_code: int | None
     duration_seconds: float
+    trace_id: str
 
     @property
     def job_directory(self) -> Path:
@@ -81,39 +82,51 @@ async def _launch_attempt(
     task: dict[str, str],
     wall_timeout_seconds: float,
 ) -> HarborAttempt:
-    """Run one Harbor job and keep its launcher log through failures and timeouts."""
+    """Run one Harbor job under the active task root and keep its launcher evidence."""
+    from opentelemetry.trace import format_trace_id, get_current_span
+
+    from benchmark_execution.telemetry import trace_environment
+
     task_id = Path(task["path"]).name
     directory = batch_directory / task_id
     directory.mkdir()
+    trace_id = format_trace_id(get_current_span().get_span_context().trace_id)
+    trace_env = trace_environment()
     task_config = config | {
         "tasks": [task],
         "jobs_dir": str(directory / "harbor"),
         "n_concurrent_trials": 1,
         "quiet": True,
+        "agents": [agent | {"env": agent.get("env", {}) | trace_env} for agent in config["agents"]],
     }
     config_path = directory / "harbor-config.json"
     config_path.write_text(json.dumps(task_config, indent=2) + "\n", encoding="utf-8")
+    environment = os.environ.copy()
+    environment.pop("TRACEPARENT", None)
+    environment.pop("TRACESTATE", None)
+    environment.update(trace_env)
+    environment["HARBOR_TELEMETRY"] = "off"
     started = time.monotonic()
     with (directory / "harbor.log").open("wb") as log:
         try:
             process = await asyncio.create_subprocess_exec(
                 executable, "run", "--config", str(config_path),
-                cwd=directory, env=os.environ | {"HARBOR_TELEMETRY": "off"},
+                cwd=directory, env=environment,
                 stdout=log, stderr=asyncio.subprocess.STDOUT, start_new_session=True,
             )
         except OSError as error:
             log.write(f"Unable to start Harbor: {error}\n".encode())
-            return HarborAttempt(task_id, directory, "failed", None, time.monotonic() - started)
+            return HarborAttempt(task_id, directory, "failed", None, time.monotonic() - started, trace_id)
         try:
             return_code = await asyncio.wait_for(process.wait(), timeout=wall_timeout_seconds)
         except TimeoutError:
             await _interrupt(process)
-            return HarborAttempt(task_id, directory, "timeout", process.returncode, time.monotonic() - started)
+            return HarborAttempt(task_id, directory, "timeout", process.returncode, time.monotonic() - started, trace_id)
         except asyncio.CancelledError:
             await _interrupt(process)
             raise
     state: AttemptState = "finished" if return_code == 0 else "failed"
-    return HarborAttempt(task_id, directory, state, return_code, time.monotonic() - started)
+    return HarborAttempt(task_id, directory, state, return_code, time.monotonic() - started, trace_id)
 
 
 async def run_batch(
@@ -128,6 +141,10 @@ async def run_batch(
     harbor_executable: str = "harbor",
 ) -> list[HarborAttempt]:
     """Run tasks at the profile's concurrency limit and return their evidence in input order."""
+    from opentelemetry.context import Context
+
+    from benchmark_execution.telemetry import benchmark_tracer
+
     run_id = TypeAdapter(PathIdentifier).validate_python(run_id)
     wall_timeout_seconds = TypeAdapter(PositiveSeconds).validate_python(wall_timeout_seconds)
     profile = catalog.profile(profile_id)
@@ -142,8 +159,14 @@ async def run_batch(
     async def launch(task: dict[str, str]) -> HarborAttempt:
         """Hold one batch slot until the task's Harbor process exits."""
         async with slots:
-            return await _launch_attempt(executable, batch_directory, job, task, wall_timeout_seconds)
+            with tracer.start_as_current_span("benchmark.task", context=Context(), attributes={
+                "benchmark.run_id": run_id,
+                "benchmark.task_id": Path(task["path"]).name,
+                "benchmark.configuration_id": profile_id,
+            }):
+                return await _launch_attempt(executable, batch_directory, job, task, wall_timeout_seconds)
 
-    async with asyncio.TaskGroup() as group:
-        jobs = [group.create_task(launch(task)) for task in job["tasks"]]
+    with benchmark_tracer() as tracer:
+        async with asyncio.TaskGroup() as group:
+            jobs = [group.create_task(launch(task)) for task in job["tasks"]]
     return [job.result() for job in jobs]

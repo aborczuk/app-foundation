@@ -16,7 +16,7 @@ def _attempt(root: Path, state: AttemptState) -> tuple[TaskRunIdentity, HarborAt
     identity = TaskRunIdentity(run_id="run", task_id="sample", configuration_id="base", trace_id="a" * 32)
     directory = root / identity.run_id / identity.configuration_id / identity.task_id
     directory.mkdir(parents=True)
-    return identity, HarborAttempt(identity.task_id, directory, state, None, 2.5)
+    return identity, HarborAttempt(identity.task_id, directory, state, None, 2.5, identity.trace_id)
 
 
 def _trial(attempt: HarborAttempt, **fields: object) -> Path:

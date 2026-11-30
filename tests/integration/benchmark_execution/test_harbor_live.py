@@ -39,6 +39,8 @@ def test_live_docker_verifier_and_timeout(tmp_path: Path) -> None:
     """Read genuine pass, fail, and time-limited Harbor outcomes in isolated directories."""
     if os.getenv("RUN_HARBOR_DOCKER") != "1":
         pytest.skip("set RUN_HARBOR_DOCKER=1 for real Harbor and Docker verification")
+    from benchmark_execution.telemetry import benchmark_tracer
+
     executable = shutil.which("harbor")
     assert executable, "install the pinned Harbor CLI first"
     tasks = [
@@ -52,16 +54,20 @@ def test_live_docker_verifier_and_timeout(tmp_path: Path) -> None:
 
     async def exercise_docker() -> list[HarborAttempt]:
         """Run two isolated jobs concurrently and then verify a real verifier timeout."""
-        attempts = await asyncio.gather(*(
-            _launch_attempt(executable, batch, config, {"path": str(task)}, 180) for task in tasks[:2]
-        ))
-        attempts.append(await _launch_attempt(executable, batch, config, {"path": str(tasks[2])}, 180))
+        with benchmark_tracer() as tracer:
+            async def launch(task: Path) -> HarborAttempt:
+                """Create a distinct task root around each direct Harbor smoke attempt."""
+                with tracer.start_as_current_span("benchmark.task"):
+                    return await _launch_attempt(executable, batch, config, {"path": str(task)}, 180)
+
+            attempts = list(await asyncio.gather(*(launch(task) for task in tasks[:2])))
+            attempts.append(await launch(tasks[2]))
         return attempts
 
     attempts = asyncio.run(exercise_docker())
-    for index, (attempt, expected) in enumerate(zip(attempts, ("passed", "failed", "timeout"), strict=True), start=1):
+    for attempt, expected in zip(attempts, ("passed", "failed", "timeout"), strict=True):
         identity = TaskRunIdentity(
-            run_id="docker-smoke", configuration_id="nop", task_id=attempt.task_id, trace_id=f"{index:032x}",
+            run_id="docker-smoke", configuration_id="nop", task_id=attempt.task_id, trace_id=attempt.trace_id,
         )
         result = collect_result(identity, attempt)
         assert result.verifier_result.status == expected, f"see {attempt.directory / 'harbor.log'}"

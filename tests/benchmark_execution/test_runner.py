@@ -5,12 +5,15 @@ import json
 import os
 import subprocess
 import sys
+from importlib.util import find_spec
 from pathlib import Path
 
 import pytest
 
 from benchmark_execution.config import ProfileCatalog
 from benchmark_execution.runner import run_batch
+
+pytestmark = pytest.mark.skipif(find_spec("opentelemetry") is None, reason="requires the benchmark extra")
 
 
 @pytest.fixture
@@ -19,6 +22,7 @@ def cli(tmp_path: Path) -> Path:
     executable = tmp_path / "harbor"
     executable.write_text(f"#!{sys.executable}\n" + """
 import json
+import os
 import signal
 import sys
 import time
@@ -30,6 +34,9 @@ if sys.argv[1:] == ["--version"]:
 
 config = json.loads(Path(sys.argv[sys.argv.index("--config") + 1]).read_text())
 task = Path(config["tasks"][0]["path"]).name
+Path("trace-context.json").write_text(json.dumps({
+    name: os.environ[name] for name in ("TRACEPARENT", "TRACESTATE") if name in os.environ
+}))
 
 def stop(*_):
     Path("stopped").touch()
@@ -131,7 +138,6 @@ def test_cancel_interrupts_active_harbor_process(tmp_path: Path, cli: Path) -> N
 
 def test_benchmark_command_reports_saved_results(tmp_path: Path, cli: Path) -> None:
     """Exercise the entry point from profile selection through its compact run summary."""
-    pytest.importorskip("opentelemetry.sdk.trace", reason="requires the benchmark extra")
     arguments = _arguments(tmp_path, cli, "first", "failure")
     root = Path(__file__).resolve().parents[2]
     tasks = arguments["task_paths"]
@@ -141,7 +147,11 @@ def test_benchmark_command_reports_saved_results(tmp_path: Path, cli: Path) -> N
         "--config", str(root / "config" / "benchmark_profiles.example.yaml"),
         "--profile", "baseline", "--run-id", "cli-smoke", "--output-dir", str(output),
         "--task", str(tasks[0]), "--task", str(tasks[1]), "--wall-timeout", "5",
-    ], env=os.environ | {"PATH": f"{cli.parent}{os.pathsep}{os.environ['PATH']}"},
+    ], env=os.environ | {
+        "PATH": f"{cli.parent}{os.pathsep}{os.environ['PATH']}",
+        "TRACEPARENT": "00-" + "a" * 32 + "-" + "b" * 16 + "-01",
+        "TRACESTATE": "unrelated=vendor",
+    },
         capture_output=True, text=True, check=False, timeout=10)
     assert completed.returncode == 1, completed.stderr
     summary = json.loads(completed.stdout)
@@ -151,3 +161,11 @@ def test_benchmark_command_reports_saved_results(tmp_path: Path, cli: Path) -> N
     results = [json.loads((directory / task.name / "result.json").read_text()) for task in tasks]
     assert len({result["trace_id"] for result in results}) == 2
     assert [result["verifier_result"]["status"] for result in results] == ["passed", "failed"]
+    for task, result in zip(tasks, results, strict=True):
+        task_dir = directory / task.name
+        trace_env = json.loads((task_dir / "trace-context.json").read_text())
+        trace_id = trace_env["TRACEPARENT"].split("-")[1]
+        assert trace_id == result["trace_id"] != "a" * 32
+        assert "TRACESTATE" not in trace_env
+        config = json.loads((task_dir / "harbor-config.json").read_text())
+        assert config["agents"][0]["env"] == trace_env

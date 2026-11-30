@@ -36,6 +36,10 @@
 <!-- speckit_implement_docs:entry_id=T008:runbook -->
 - Set HARBOR_LIVE_TASKS to one or more local Harbor task directories with an independently graded binary reward, and RUN_HARBOR_DOCKER=1 for Docker isolation, failure and timeout checks. Run the live Harbor integration test through pytest_guard with authorized Codex credentials. Use the same starting image, task and verifier for all three profiles, and inspect Harbor trial configs and Codex events for the component difference.
 
+
+<!-- speckit_implement_docs:entry_id=T009:runbook -->
+- The local benchmark runner owns one OpenTelemetry root per active task. The result bundle and the task-specific Harbor launcher and agent settings share its W3C trace ID. Inspect result.json and the TRACEPARENT value under agents in harbor-config.json. Live agent and tool inheritance is verified separately.
+
 ## Decision Log
 
 <!-- speckit_implement_docs:entry_id=T001:decision_log -->
@@ -61,3 +65,6 @@
 
 <!-- speckit_implement_docs:entry_id=T008:decision_log -->
 - The same price calculator task passed under baseline, foundation and foundation-minus-semble using live gpt-6.2-sol. The full profile completed a native Semble search and the ablation retained CodeGraph and LSP. Both live checks passed in 246.75 seconds, including overlapping verifier trials and a five-second timeout. Harbor reported 424,901 input tokens including 362,624 cached and 1,563 output tokens across three samples. Codex setup took 43–47 seconds per trial, compared with 21–32 seconds for model execution. Docker BuildKit stalled on base-image metadata and the local cached-image build succeeded. QA offline-qa-t008-20261130T020844Z.
+
+<!-- speckit_implement_docs:entry_id=T009:decision_log -->
+- Use an isolated SDK provider per batch and finalize it after the task group exits, including cancellation. A real Python subprocess joined the root and the Harbor Docker verifier regression passed in 12.84 seconds. QA offline-qa-t009-20261130T021709Z.

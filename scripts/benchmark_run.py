@@ -8,9 +8,6 @@ from collections import Counter
 from pathlib import Path
 from uuid import uuid4
 
-from opentelemetry.sdk.trace import TracerProvider
-from opentelemetry.trace import format_trace_id
-
 from benchmark_execution.config import load_profiles
 from benchmark_execution.models import TaskRunIdentity
 from benchmark_execution.results import collect_result, write_result
@@ -35,27 +32,18 @@ def _run(args: argparse.Namespace) -> int:
     catalog = load_profiles(catalog_path)
     run_id = args.run_id if args.run_id is not None else uuid4().hex
     tasks = [path.resolve() for path in args.task]
-    provider = TracerProvider()
-    tracer = provider.get_tracer("app-foundation.benchmark")
-    roots = [tracer.start_span("benchmark.task") for _ in tasks]
     outcomes: Counter[str] = Counter()
-    try:
-        attempts = asyncio.run(run_batch(
-            catalog, args.profile, tasks, profile_directory=catalog_path.parent,
-            output_root=args.output_dir, run_id=run_id, wall_timeout_seconds=args.wall_timeout,
-        ))
-        for attempt, root in zip(attempts, roots, strict=True):
-            identity = TaskRunIdentity(
-                run_id=run_id, task_id=attempt.task_id, configuration_id=args.profile,
-                trace_id=format_trace_id(root.get_span_context().trace_id),
-            )
-            result = collect_result(identity, attempt)
-            write_result(result, attempt)
-            outcomes[result.verifier_result.status] += 1
-    finally:
-        for root in roots:
-            root.end()
-        provider.shutdown()
+    attempts = asyncio.run(run_batch(
+        catalog, args.profile, tasks, profile_directory=catalog_path.parent,
+        output_root=args.output_dir, run_id=run_id, wall_timeout_seconds=args.wall_timeout,
+    ))
+    for attempt in attempts:
+        identity = TaskRunIdentity(
+            run_id=run_id, task_id=attempt.task_id, configuration_id=args.profile, trace_id=attempt.trace_id,
+        )
+        result = collect_result(identity, attempt)
+        write_result(result, attempt)
+        outcomes[result.verifier_result.status] += 1
 
     print(json.dumps({
         "run_id": run_id,
