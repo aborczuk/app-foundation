@@ -5,6 +5,8 @@
 **Status**: Draft
 **Input**: User description: "Make edits cheap: stop validating and refreshing discovery backends after every edit, track changed paths, validate once at explicit checkpoints, and let discovery systems own freshness where they support it."
 
+**2026-11-30 change**: CodeGraph refresh is on demand. This supersedes the automatic refresh requirements for `edit_code.py sync` and direct Git commits. Use the manual refresh command or discovery's read-time freshness checks.
+
 ## One-Line Purpose *(mandatory)*
 
 Coding agents can make multi-file edits without repeated validation or index-refresh work while final handoff still proves the changed state is valid and discoverable.

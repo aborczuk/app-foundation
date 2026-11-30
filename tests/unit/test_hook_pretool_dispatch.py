@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import io
 import json
+import shlex
 import subprocess
 import sys
+from pathlib import Path
 from typing import Any
 
 from scripts import hook_pretool_dispatch
@@ -134,6 +136,27 @@ def test_denies_rg_with_repo_reader_guidance() -> None:
     assert "read_code windows" in reason
 
 
+def test_external_workspace_read_guidance_uses_foundation_project(tmp_path: Path) -> None:
+    """Resolve fallback executables in the foundation and read the task workspace."""
+    task = tmp_path / "task checkout"
+    task.mkdir()
+    source = task / "prices.py"
+    source.write_text("total = 42\n", encoding="utf-8")
+    runtime = Path(hook_pretool_dispatch.__file__).resolve().parents[1]
+    commands = {
+        "rg total": ["semble", "search", "<query>", "."],
+        "cat prices.py": ["python", str(runtime / "scripts/read_code.py"), "window", str(source)],
+    }
+    for command, expected_args in commands.items():
+        stdout = _run_hook({"tool_name": "exec_command", "tool_input": {"cmd": command, "workdir": str(task)}})
+        decision = json.loads(stdout)["hookSpecificOutput"]
+        assert decision["permissionDecision"] == "deny"
+        fallback = decision["permissionDecisionReason"].split("`")[1]
+        assert shlex.split(fallback)[: 5 + len(expected_args)] == [
+            "uv", "run", "--project", str(runtime), "--no-sync", *expected_args,
+        ]
+
+
 def test_denies_cmd_shaped_payload_with_repo_reader_guidance() -> None:
     """The dispatcher should normalize exec payloads that use `cmd` instead of `command`."""
     stdout = _run_hook(
@@ -184,6 +207,7 @@ def test_apply_patch_payload_without_command_skips_code_read_guard(monkeypatch, 
     loaded_scripts: list[str] = []
 
     def fake_load_guard(script_name: str):
+        """Record guard loads without running the guard."""
         loaded_scripts.append(script_name)
         return lambda: 0
 

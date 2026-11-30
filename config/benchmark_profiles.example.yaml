@@ -1,27 +1,31 @@
 schema_version: 1
+preinstalled_agent: true
+# Linux path inside the task image. "." uses its working directory.
+runtime_root: .
 
 components:
   governance:
     instruction_paths: [../AGENTS.md, ../constitution.md]
   speckit:
     skills: [../.codex/skills/speckit-run]
-  # These server commands expect the foundation runtime at /opt/app-foundation
-  # inside the task image. Use the same prepared image for each compared profile.
+  codex-runtime:
+    codex_config_path: ../.codex/config.toml
+    codex_hooks_path: ../.codex/hooks.json
   semble:
     mcp_servers:
       - name: semble
         command: uv
-        args: [run, --project, /opt/app-foundation, --no-sync, semble, --content, all]
+        args: [run, --project, '{runtime_root}', --no-sync, semble, --content, all]
   codegraph:
     mcp_servers:
       - name: codegraph
         command: uv
-        args: [run, --project, /opt/app-foundation, --no-sync, cgc, mcp, start]
+        args: [run, --project, '{runtime_root}', --no-sync, cgc, mcp, start]
   lsp:
     mcp_servers:
       - name: codebase-lsp
         command: uv
-        args: [run, --project, /opt/app-foundation, --no-sync, python, -m, mcp_codebase]
+        args: [run, --project, '{runtime_root}', --no-sync, python, -m, mcp_codebase]
   specify-skill:
     skills: [../.codex/skills/specify]
 
@@ -35,18 +39,23 @@ profiles:
     mode: baseline
 
   - <<: *common
+    configuration_id: hooks-and-limits
+    mode: foundation
+    components: [codex-runtime]
+
+  - <<: *common
     configuration_id: foundation
     mode: foundation
-    components: [governance, speckit, semble, codegraph, lsp]
+    components: [governance, speckit, codex-runtime, semble, codegraph, lsp]
 
   - <<: *common
     configuration_id: foundation-minus-semble
     mode: ablation
     base_profile: foundation
-    components: [governance, speckit, codegraph, lsp]
+    components: [governance, speckit, codex-runtime, codegraph, lsp]
 
   - <<: *common
     configuration_id: foundation-plus-specify
     mode: experimental
     base_profile: foundation
-    components: [governance, speckit, semble, codegraph, lsp, specify-skill]
+    components: [governance, speckit, codex-runtime, semble, codegraph, lsp, specify-skill]

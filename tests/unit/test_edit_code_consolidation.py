@@ -136,13 +136,13 @@ def test_content_config_and_selector_changes_invalidate_validation_evidence(
     assert labels == ["pytest_guard", "ruff_check", "pyright", "docstrings"]
 
 
-@pytest.mark.parametrize("failing_label", ["pytest_guard", "ruff_check", "pyright", "docstrings", "refresh_indexes"])
-def test_sync_rejects_closeout_when_any_mandatory_check_or_refresh_fails(
+@pytest.mark.parametrize("failing_label", ["pytest_guard", "ruff_check", "pyright", "docstrings"])
+def test_sync_rejects_closeout_when_any_mandatory_check_fails(
     tmp_path: Path,
     monkeypatch,
     failing_label: str,
 ) -> None:
-    """Closeout sync must fail closed and never commit when any validator or refresh fails."""
+    """Closeout sync must fail closed and never commit when any validator fails."""
     repo = _setup_fake_repo(tmp_path, monkeypatch)
     we.mark_paths_stale(repo, ["src/app.py"])
     git_calls: list[list[str]] = []
@@ -166,11 +166,11 @@ def test_sync_rejects_closeout_when_any_mandatory_check_or_refresh_fails(
     assert git_calls == []
 
 
-def test_sync_refreshes_stale_discovery_and_emits_commit_evidence(
+def test_sync_preserves_stale_discovery_and_clears_edit_tracking(
     tmp_path: Path,
     monkeypatch,
 ) -> None:
-    """Sync must refresh stale scopes, mark them current, persist commit evidence, and clear changed paths."""
+    """Sync clears edit tracking while leaving stale scopes eligible for on-demand refresh."""
     repo = _setup_fake_repo(tmp_path, monkeypatch)
     we.record_changed_paths(repo, ["src/app.py"])
     we.mark_paths_stale(repo, ["src/app.py"])
@@ -193,7 +193,6 @@ def test_sync_refreshes_stale_discovery_and_emits_commit_evidence(
         changed_only=False,
     )
     assert rc == 0
-    assert "refresh_indexes" in labels
-    assert we.has_valid_evidence(repo, validator_id="refresh", paths=["src/app.py"], selectors=["src/app.py"])
-    assert we.load_freshness_state(repo).get_status("codegraph", "src") == "current"
+    assert labels == ["pytest_guard", "ruff_check", "pyright", "docstrings"]
+    assert we.load_freshness_state(repo).get_status("codegraph", "src") == "stale"
     assert we.load_changed_paths(repo) == []

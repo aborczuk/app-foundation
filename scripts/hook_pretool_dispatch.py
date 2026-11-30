@@ -8,6 +8,7 @@ import importlib.util
 import io
 import json
 import re
+import shlex
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -58,13 +59,15 @@ def _worktree_guard(command: str) -> str | None:
 
 
 def _grep_guard(command: str) -> str | None:
-    """Return the deny reason for direct grep/rg Bash usage."""
+    """Redirect direct shell searches to Semble in the installed foundation project."""
+    run = f"uv run --project {shlex.quote(str(REPO_ROOT))} --no-sync"
     if re.search(r"(?<!\S)git\s+grep(?:\s|$)", command):
+        github_guard = shlex.quote(str(SCRIPT_DIR / "github_guard.py"))
         return (
             "Direct `git grep` is denied. For repo search use Semble first "
-            "(`uv run --no-sync semble search <query> . -k 5 --max-snippet-lines 10`) "
+            f"(`{run} semble search <query> . -k 5 --max-snippet-lines 10`) "
             "to get file/line anchors, then use bounded read_code windows. "
-            "For remote/history inspection use `uv run python scripts/github_guard.py run -- gh ...` "
+            f"For remote/history inspection use `{run} python {github_guard} run -- gh ...` "
             "or bounded `git log -S/-G` history queries."
         )
     for match in re.finditer(r"(?<![a-zA-Z0-9_])(grep|rg)(\s|$)", command):
@@ -72,7 +75,7 @@ def _grep_guard(command: str) -> str | None:
         if not before.endswith("|"):
             return (
                 "Direct grep/rg Bash search is denied. Use Semble first "
-                "(`uv run --no-sync semble search <query> . -k 5 --max-snippet-lines 0`) "
+                f"(`{run} semble search <query> . -k 5 --max-snippet-lines 0`) "
                 "for repo lookup, then inspect selected anchors with bounded read_code windows."
             )
     return None

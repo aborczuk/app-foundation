@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from benchmark_execution.config import ProfileCatalog
+from benchmark_execution.config import ProfileCatalog, load_profiles
 from benchmark_execution.harbor_adapter import build_harbor_config
 
 
@@ -46,6 +46,40 @@ def _task(root: Path, name: str) -> Path:
     path.mkdir(parents=True)
     (path / "task.toml").touch()
     return path
+
+
+def test_foundation_passes_native_codex_settings_and_portable_hooks(tmp_path: Path) -> None:
+    """Use the preinstalled toolchain in every arm and apply only selected settings."""
+    profile_directory = Path(__file__).resolve().parents[2] / "config"
+    catalog = load_profiles(profile_directory / "benchmark_profiles.example.yaml")
+    catalog = ProfileCatalog.model_validate({**catalog.model_dump(), "runtime_root": "/opt/shared runtime"})
+    tasks = [_task(tmp_path, "task-a")]
+    options = {"profile_directory": profile_directory, "jobs_dir": tmp_path / "jobs", "job_name": "trial"}
+    base = build_harbor_config(catalog, "baseline", tasks, **options)["agents"][0]
+    full = build_harbor_config(catalog, "foundation", tasks, **options)["agents"][0]
+    reduced = build_harbor_config(catalog, "foundation-minus-semble", tasks, **options)["agents"][0]
+    hooks_only = build_harbor_config(catalog, "hooks-and-limits", tasks, **options)["agents"][0]
+
+    for agent in (base, full, reduced, hooks_only):
+        assert agent["kwargs"]["skip_install"] is True
+    assert "config" not in base["kwargs"]
+    assert "dangerously_bypass_hook_trust" not in base["kwargs"]
+    config = full["kwargs"]["config"]
+    assert full["kwargs"]["dangerously_bypass_hook_trust"] is True
+    assert config["model_auto_compact_token_limit"] == 120_000
+    assert config["tool_output_token_limit"] == 4000
+    assert "CRITICAL EXECUTION STATE" in config["compact_prompt"]
+    assert config["features"] == {"hooks": True}
+    assert set(config["hooks"]) == {"SessionStart", "PreToolUse", "PostToolUse"}
+    assert config["hooks"]["SessionStart"][0]["hooks"][0]["command"] == (
+        "uv run --project '/opt/shared runtime' --no-sync python '/opt/shared runtime/.codex/hooks/session_start_context.py'"
+    )
+    assert config["hooks"]["PreToolUse"][0]["hooks"][0]["command"].endswith("'/opt/shared runtime/scripts/hook_pretool_dispatch.py'")
+    assert config["hooks"]["PostToolUse"][0]["hooks"][0]["command"].endswith("'/opt/shared runtime/scripts/hook_posttool_edit_validation.py'")
+    assert all(server["args"][2] == "/opt/shared runtime" for server in full["mcp_servers"])
+    assert reduced["kwargs"] == full["kwargs"]
+    assert hooks_only["kwargs"] == full["kwargs"]
+    assert hooks_only["mcp_servers"] == []
 
 
 def test_maps_identical_tasks_to_distinct_variants(tmp_path: Path) -> None:
