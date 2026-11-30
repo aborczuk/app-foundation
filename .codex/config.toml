@@ -49,9 +49,10 @@ approval_mode = "approve"
 approval_mode = "approve"
 
 [mcp_servers.codegraph]
-command = "uv"
-args = ["run", "cgc", "mcp", "start"]
+command = "/Users/andreborczuk/app-foundation/node_modules/.bin/codegraph"
+args = ["serve", "--mcp", "--no-telemetry", "--path", "."]
 cwd = "/Users/andreborczuk/app-foundation"
+env = { CODEGRAPH_MCP_TOOLS = "explore,search,callers,callees,impact,status" }
 
 [mcp_servers.codebase-lsp]
 command = "uv"

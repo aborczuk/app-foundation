@@ -20,7 +20,7 @@
 
 - [X] T002 [US1] Add live MCP transport and fixture checks for exposed structural tools, known Python relationships, pending file notices, and watcher-driven edits in `tests/integration/test_native_codegraph.py` (depends on T001).
 - [X] T003 [US1] Extend `tests/integration/test_native_codegraph.py` to prove disconnected first-query reconciliation and removal of obsolete relationships. Run both live cases against the pinned binary before any registration or retirement changes (depends on T002).
-- [ ] T004 [US1] Switch native CodeGraph registrations in `.codex/config.toml` and test the launch contract in `tests/unit/test_native_codegraph_registration.py`. Keep CodeGraph's telemetry disabled and required structural tools exposed (depends on T003).
+- [X] T004 [US1] Switch native CodeGraph registrations in `.codex/config.toml` and test the launch contract in `tests/unit/test_native_codegraph_registration.py`. Keep CodeGraph's telemetry disabled and required structural tools exposed (depends on T003).
 - [ ] T005 [US1] Prepare the pinned CodeGraph binary in `config/benchmark-codex.Dockerfile` and switch the structural MCP registration in `config/benchmark_profiles.example.yaml`. Preserve target-root resolution and the existing pinned control environment (depends on T004).
 - [ ] T006 [US1] Migrate supported structural commands in `scripts/read_code.py` and `scripts/read_code_health.py` through one native MCP query adapter, preserving upstream warnings and required result shapes for active callers. Contract-test failure reporting without changing the Semble or direct-read routes (depends on T003).
 
