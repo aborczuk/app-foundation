@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import importlib
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -17,17 +18,25 @@ workflow_evidence = importlib.import_module("scripts.workflow_evidence")
 
 
 def run_posttool_request(payload: dict) -> list[str]:
-    """Track changed repo-local paths and mark affected discovery scopes stale without blocking."""
+    """Track changed paths and record the outcome when benchmark tracing is active."""
     changed_paths = hook_edit_paths.collect_changed_paths(payload, root=ROOT)
     if not changed_paths:
         return []
 
+    measurement = None
+    if os.environ.get("BENCHMARK_WORKFLOW_LOG"):
+        from benchmark_execution.workflow_events import begin_workflow_event
+
+        measurement = begin_workflow_event("edit.tracking", changed_path_count=len(changed_paths))
+    failures = []
     try:
         workflow_evidence.record_changed_paths(ROOT, changed_paths)
         workflow_evidence.mark_paths_stale(ROOT, changed_paths)
     except OSError as exc:
-        return [f"edit tracking failed: {exc}"]
-    return []
+        failures.append(f"edit tracking failed: {exc}")
+    if measurement is not None:
+        measurement.finish(exit_code=int(bool(failures)))
+    return failures
 
 
 def main() -> int:

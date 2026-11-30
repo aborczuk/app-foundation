@@ -167,6 +167,51 @@ def build_feature_workspace(
     return manifest_path, routes
 
 
+@pytest.mark.parametrize("exit_code", [0, 1])
+def test_driver_records_traced_phase_result(driver_flow_harness, monkeypatch, capsys, exit_code: int) -> None:
+    """Execute a real phase subprocess and write its traced timing without changing result output."""
+    traceparent = "00-" + "a" * 32 + "-" + "b" * 16 + "-01"
+    workflow_log = driver_flow_harness.feature_dir / "benchmark-workflow.jsonl"
+    monkeypatch.setenv("BENCHMARK_WORKFLOW_LOG", str(workflow_log))
+    monkeypatch.setenv("TRACEPARENT", traceparent)
+    correlation_id = "benchmark-run:plan"
+    _, routes = build_feature_workspace(
+        driver_flow_harness,
+        command_id="speckit.plan",
+        script_name="plan_step.py",
+        emit_event="plan_started",
+        payload={
+            "schema_version": "1.0.0", "ok": exit_code == 0, "exit_code": exit_code,
+            "correlation_id": correlation_id, "next_phase": "plan" if exit_code == 0 else None,
+            "gate": "planreview_questions" if exit_code else None, "reasons": ["fq_count_nonzero"] if exit_code else [],
+        },
+        exit_code=exit_code,
+    )
+    route = routes["speckit.plan"] | {"script_path": str(driver_flow_harness.feature_dir / "scripts/plan_step.py")}
+    monkeypatch.setattr(pipeline_driver, "resolve_phase_state", lambda *args, **kwargs: {
+        "ledger_feature_id": "019", "phase": "plan", "runnable_phase": "plan",
+    })
+    monkeypatch.setattr(pipeline_driver, "build_correlation_id", lambda *args, **kwargs: correlation_id)
+    monkeypatch.setattr(pipeline_driver, "resolve_step_mapping", lambda *args, **kwargs: {
+        "type": "deterministic", "command_id": "speckit.plan", "route": route,
+    })
+
+    options = ["--feature-id", "019", "--phase", "plan", "--json"]
+    assert pipeline_driver.main([*options, "--dry-run"]) == 0
+    assert not workflow_log.exists()
+    capsys.readouterr()
+    assert pipeline_driver.main(options) == exit_code
+    assert json.loads(capsys.readouterr().out.splitlines()[-1])["step_result"]["exit_code"] == exit_code
+    event = json.loads(workflow_log.read_text())
+    assert event["name"] == "speckit.phase"
+    assert event["traceparent"] == traceparent
+    assert event["started_at_unix_ns"] > 0
+    assert event["duration_ns"] > 0
+    assert event["attributes"] == {
+        "phase": "plan", "route": "deterministic", "operation": "dispatch", "exit_code": exit_code,
+    }
+
+
 def test_deterministic_route_success(driver_flow_harness) -> None:
     """Verify a successful script result passes through the driver."""
     correlation_id = pipeline_driver.build_correlation_id(

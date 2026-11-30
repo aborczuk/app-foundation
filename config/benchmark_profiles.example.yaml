@@ -1,0 +1,52 @@
+schema_version: 1
+
+components:
+  governance:
+    instruction_paths: [../AGENTS.md, ../constitution.md]
+  speckit:
+    skills: [../.codex/skills/speckit-run]
+  # These server commands expect the foundation runtime at /opt/app-foundation
+  # inside the task image. Use the same prepared image for each compared profile.
+  semble:
+    mcp_servers:
+      - name: semble
+        command: uv
+        args: [run, --project, /opt/app-foundation, --no-sync, semble, --content, all]
+  codegraph:
+    mcp_servers:
+      - name: codegraph
+        command: uv
+        args: [run, --project, /opt/app-foundation, --no-sync, cgc, mcp, start]
+  lsp:
+    mcp_servers:
+      - name: codebase-lsp
+        command: uv
+        args: [run, --project, /opt/app-foundation, --no-sync, python, -m, mcp_codebase]
+  specify-skill:
+    skills: [../.codex/skills/specify]
+
+profiles:
+  - <<: &common
+      model: openai/gpt-6.2-sol
+      reasoning_effort: medium
+      timeout_seconds: 1200
+      max_concurrency: 2
+    configuration_id: baseline
+    mode: baseline
+
+  - <<: *common
+    configuration_id: foundation
+    mode: foundation
+    components: [governance, speckit, semble, codegraph, lsp]
+
+  - <<: *common
+    configuration_id: foundation-minus-semble
+    mode: ablation
+    base_profile: foundation
+    components: [governance, speckit, codegraph, lsp]
+
+  - <<: *common
+    configuration_id: foundation-plus-specify
+    mode: experimental
+    base_profile: foundation
+    components: [governance, speckit, semble, codegraph, lsp, specify-skill]

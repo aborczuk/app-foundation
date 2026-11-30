@@ -1983,7 +1983,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 1
 
     # 6. Dispatch based on mapping type
+    measurement = None
+    if os.environ.get("BENCHMARK_WORKFLOW_LOG"):
+        from benchmark_execution.workflow_events import begin_workflow_event
 
+        measurement = begin_workflow_event(
+            "speckit.phase",
+            phase=effective_phase,
+            route=str(mapping_type),
+            operation="completion" if args.complete_command else "dispatch",
+        )
     if mapping_type == "deterministic":
         route = mapping["route"]
         script_path = route.get("script_path")
@@ -2258,6 +2267,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         # legacy or unknown — route_legacy_step returns a blocked result
         step_result = route_legacy_step(mapping, correlation_id=correlation_id)
 
+    exit_code = int(step_result.get("exit_code", 1))
+    if measurement is not None:
+        measurement.finish(exit_code=exit_code)
+
     # 7. Emit compact three-line human status
     emit_human_status(step_result)
 
@@ -2269,7 +2282,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             "step_result": step_result,
         }, sort_keys=True))
 
-    return int(step_result.get("exit_code", 1))
+    return exit_code
 
 
 if __name__ == "__main__":
