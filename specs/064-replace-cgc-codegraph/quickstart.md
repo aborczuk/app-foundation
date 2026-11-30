@@ -59,6 +59,25 @@ locked native executable with `npm ci` before running acceptance.
 exercises live bootstrap, edit validation, and commit in isolated checkouts
 and checks the Python lock, MCP registrations, and cache ownership.
 
+`uv run --no-sync python scripts/pytest_guard.py run -- specs/064-replace-cgc-codegraph/.speckit/acceptance-tests/story-3.py`
+runs CodeGraph, Semble, and codebase-lsp over MCP and reads the same source
+with the bounded local reader.
+
+## Cutover acceptance results
+
+| Story | Result | Evidence |
+| --- | --- | --- |
+| 1. Keep structural answers current | Pass | Five checks covered the real CodeGraph binary, pending edits, first lookup after disconnect, and guarded CLI behavior. The CLI error-response fixture checks the adapter contract. |
+| 2. Remove repository-owned refresh | Pass | Six checks covered bootstrap, edit validation, and Git commit in isolated checkouts. Config and lockfile assertions checked removal of refresh ownership and the CGC/Kuzu dependencies. |
+| 3. Preserve the other discovery layers | Pass | One checkout returned a real CodeGraph callee, a Semble search hit, a Pyright assignment diagnostic, and current source from a bounded read with the CodeGraph daemon stopped. The first reconnect saw the changed callee. |
+
+The three MCP servers launched with the checked-in arguments. CodeGraph
+exposed `explore`, `search`, `callers`, `callees`, `impact`, and `status`.
+Semble exposed `search` and `find_related`. codebase-lsp exposed
+`get_diagnostics` and `get_type`. Story 3 invoked CodeGraph status, callers
+and callees, Semble search, and codebase-lsp diagnostics. The host checkout
+also indexed 372 files and returned a symbol lookup through the guarded CLI.
+
 ## Editing and commits
 
 Session bootstrap prepares the UV cache and reports `bootstrap_ok`. A cache
@@ -68,3 +87,19 @@ own MCP registration when a client connects.
 The edit hook records changed paths. `edit_code.py sync` runs validation,
 records evidence, and clears tracked paths after committing. Git pre-commit
 still validates staged content when matching validation evidence is absent.
+
+## Deterministic Operator Runbook Notes
+
+### Recovery Delta Validation Notes
+
+
+
+
+<!-- speckit_implement_docs:entry_id=064-cutover:runbook -->
+- All three acceptance stories passed. CodeGraph 1.6.6 indexed the host checkout with zero pending changes. For an unavailable graph or pending edits, use the bounded local reader for current source.
+
+## Decision Log
+
+
+<!-- speckit_implement_docs:entry_id=064-cutover:decision_log -->
+- Pin native CodeGraph 1.6.6 so the upstream checkout daemon owns index freshness. Replace CGC and Kuzu and retire repository refresh hooks while preserving edit validation, commit evidence, Semble, and Pyright diagnostics. Runtime cutover and retirement are recorded in commits 0a1538e and 35f649c.

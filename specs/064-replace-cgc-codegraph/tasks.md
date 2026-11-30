@@ -53,7 +53,7 @@
 - AC3.2: When CodeGraph reports pending content or is unavailable, bounded reads return current source without launching recovery.
 - AC3.3: Final evidence distinguishes configured servers, tools actually exposed, live invocation results, and contract-only checks.
 
-- [ ] T011 [US3] Verify all four discovery layers through their supported entry points and record all three user stories' acceptance outcomes in `specs/064-replace-cgc-codegraph/quickstart.md`. Repeat live CodeGraph verification using the checked-in launch contract and verify disconnected and unavailable fallback cases (depends on T005, T006, and T010).
+- [X] T011 [US3] Verify all four discovery layers through their supported entry points and record all three user stories' acceptance outcomes in `specs/064-replace-cgc-codegraph/quickstart.md`. Repeat live CodeGraph verification using the checked-in launch contract and verify disconnected and unavailable fallback cases (depends on T005, T006, and T010).
 
 ## Dependencies & Execution Order
 
