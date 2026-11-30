@@ -18,7 +18,7 @@
 - AC1.2: After all CodeGraph processes for the fixture have stopped, the first native structural query reflects an edit made during the disconnect.
 - AC1.3: During the documented synchronization window, native MCP identifies the pending file. Version, unsupported, and availability signals pass through the structural read interface.
 
-- [ ] T002 [US1] Add live MCP transport and fixture checks for exposed structural tools, known Python relationships, pending file notices, and watcher-driven edits in `tests/integration/test_native_codegraph.py` (depends on T001).
+- [X] T002 [US1] Add live MCP transport and fixture checks for exposed structural tools, known Python relationships, pending file notices, and watcher-driven edits in `tests/integration/test_native_codegraph.py` (depends on T001).
 - [ ] T003 [US1] Extend `tests/integration/test_native_codegraph.py` to prove disconnected first-query reconciliation and removal of obsolete relationships. Run both live cases against the pinned binary before any registration or retirement changes (depends on T002).
 - [ ] T004 [US1] Switch native CodeGraph registrations in `.codex/config.toml` and test the launch contract in `tests/unit/test_native_codegraph_registration.py`. Keep CodeGraph's telemetry disabled and required structural tools exposed (depends on T003).
 - [ ] T005 [US1] Prepare the pinned CodeGraph binary in `config/benchmark-codex.Dockerfile` and switch the structural MCP registration in `config/benchmark_profiles.example.yaml`. Preserve target-root resolution and the existing pinned control environment (depends on T004).
