@@ -105,3 +105,28 @@ def test_native_mcp_reports_pending_paths_and_updates_the_graph(
 ) -> None:
     """Verify active watcher freshness without an explicit refresh."""
     asyncio.run(check_watcher(*codegraph_project))
+
+
+async def check_disconnected_edit(source: Path, server: StdioServerParameters) -> None:
+    """Edit after the embedded MCP process exits, then issue one structural query."""
+    async with asyncio.timeout(30):
+        async with stdio_client(server) as (reader, writer), ClientSession(reader, writer) as session:
+            await session.initialize()
+            before = await call_text(session, "callees", symbol="controller")
+            assert "old_target" in before and "new_target" not in before, before
+
+        source.write_text(SOURCE.replace("return old_target()", "return new_target()"), encoding="utf-8")
+
+        async with stdio_client(server) as (reader, writer), ClientSession(reader, writer) as session:
+            await session.initialize()
+            first_reply = await call_text(session, "callees", symbol="controller")
+            assert "new_target" in first_reply and "old_target" not in first_reply, first_reply
+            old_callers = await call_text(session, "callers", symbol="old_target")
+            assert "controller" not in old_callers, old_callers
+
+
+def test_native_mcp_reconciles_disconnected_edits_on_first_query(
+    codegraph_project: tuple[Path, StdioServerParameters],
+) -> None:
+    """Verify that the first native structural query reflects an offline edit."""
+    asyncio.run(check_disconnected_edit(*codegraph_project))
