@@ -47,7 +47,7 @@
 - [X] T014 [US2] Join timing, usage, tool, retry and failure summaries into the task bundle in `src/benchmark_execution/results.py` and `tests/benchmark_execution/test_results.py` (PL-03, PL-05; depends on T006 and T009-T013).
 - [X] T015 [US2] Instrument edit tracking events at the hook boundary in `scripts/hook_posttool_edit_validation.py` and `tests/benchmark_execution/test_edit_events.py` (PL-04; depends on T009).
 - [X] T016 [US2] Instrument behavioral QA attempts at their owning runtime boundary in `scripts/speckit_behavioral_qa.py` and `tests/benchmark_execution/test_qa_events.py` (PL-04; depends on T009).
-- [ ] T017 [US2] Verify actual trace propagation and available instrumentation across a real task and subprocesses in `tests/integration/benchmark_execution/test_telemetry_live.py` (PL-07; depends on T008-T016).
+- [X] T017 [US2] Verify actual trace propagation and available instrumentation across a real task and subprocesses in `tests/integration/benchmark_execution/test_telemetry_live.py` (PL-07; depends on T008-T016).
 
 ## Phase 4: User Story 3 - Inspect and Compare in Langfuse (Priority: P3)
 

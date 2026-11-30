@@ -68,6 +68,10 @@
 <!-- speckit_implement_docs:entry_id=T016:runbook -->
 - The behavioral QA CLI records qa.attempt duration, verdict, exit code and the explicit positive attempt number supplied in its payload. Attempts greater than one appear as retries in the benchmark bundle. QA payload contents, test output and file names stay out of the workflow artifact.
 
+
+<!-- speckit_implement_docs:entry_id=T017:runbook -->
+- To check live trace propagation, set HARBOR_TELEMETRY_TASK to a local Harbor task with an installed foundation and a probe that runs the real edit tracking hook, edit_code validate, and two behavioral QA attempts. Make the instruction request native Semble, a bounded read-code window and a shell command. Run tests/integration/benchmark_execution/test_telemetry_live.py through pytest_guard with the local Docker and Codex credentials. Inspect the task result.json and Harbor agent benchmark-workflow.jsonl for the shared trace.
+
 ## Decision Log
 
 <!-- speckit_implement_docs:entry_id=T001:decision_log -->
@@ -117,3 +121,6 @@
 
 <!-- speckit_implement_docs:entry_id=T016:decision_log -->
 - Ran real behavioral QA subprocesses with failing and passing pytest checks and verified the first failure and second retry in one result bundle. QA passed in offline-qa-t016-20261130T144448Z.
+
+<!-- speckit_implement_docs:entry_id=T017:decision_log -->
+- The real Docker/Codex invoice run passed in 175.20 seconds. Harbor reported 81.44 seconds of agent setup and 86.26 seconds of execution. The result correlated edit tracking, actual validation and failed then passing QA with the Harbor root and reward 1. Native Semble and CodeGraph calls and a successful read-code window were observed. No native LSP call was recorded. Harbor reported 457,110 input tokens including 432,896 cached and 1,744 output tokens. QA passed in offline-qa-t017-20261130T151410Z.
