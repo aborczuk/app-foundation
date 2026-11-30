@@ -24,6 +24,10 @@
 <!-- speckit_implement_docs:entry_id=T005:runbook -->
 - The runner reserves the run and profile directory once, launches one Harbor job per task, and writes each launcher log beside its task config. Agent and verifier timeouts are independent of the outer wall-clock bound.
 
+
+<!-- speckit_implement_docs:entry_id=T006:runbook -->
+- Inspect result.json for the task bundle and harbor/trial for Harbor evidence. A binary verifier reward determines pass or fail even if the launcher reports an error. Missing rewards can indicate timeout, error or unknown.
+
 ## Decision Log
 
 <!-- speckit_implement_docs:entry_id=T001:decision_log -->
@@ -40,3 +44,6 @@
 
 <!-- speckit_implement_docs:entry_id=T005:decision_log -->
 - Use profile-bounded local scheduling to isolate task subprocesses and their future trace context. Interrupt Harbor on cancellation and allow a cleanup grace period. QA offline-qa-t005-20261130T011503Z.
+
+<!-- speckit_implement_docs:entry_id=T006:decision_log -->
+- Publish complete bundles with atomic create and validate the task identity before writing; use null for unobserved token and cost values. QA offline-qa-t006-20261130T011804Z.
