@@ -139,17 +139,7 @@ Direct edit payloads now inspect the target paths first:
 
 The hook reuses the existing spec-process checks instead of reimplementing them and keeps the path-policy logic in a shared helper.
 
-### 3. Refresh-index guard
-
-Primary enforcement file:
-
-- [`scripts/hook_enforce_refresh_guard.py`](/Users/andreborczuk/app-foundation/scripts/hook_enforce_refresh_guard.py)
-
-This guard denies direct `hook_refresh_indexes.py` usage outside the deterministic edit workflow.
-
-Run `uv run --no-sync python scripts/edit_code.py refresh --paths <paths>` for an explicit CodeGraph refresh. Edit closeout runs validation and commits independently of CodeGraph. Discovery can check freshness when reading.
-
-### 4. Type-check guard
+### 3. Type-check guard
 
 Primary enforcement file:
 
@@ -164,7 +154,7 @@ The intended path is:
 
 That keeps type-checking inside the repo’s deterministic edit validation order.
 
-### 5. Ruff guard
+### 4. Ruff guard
 
 Primary enforcement file:
 
@@ -179,7 +169,7 @@ The intended path is:
 
 The wrapper exists to keep lint scope narrow and output bounded.
 
-### 6. Git diff guard
+### 5. Git diff guard
 
 Primary enforcement file:
 
@@ -194,7 +184,7 @@ The intended path is:
 
 The wrapper exists so diff output stays compact and review-oriented.
 
-### 7. Git worktree and low-level Git safety guard
+### 6. Git worktree and low-level Git safety guard
 
 Primary enforcement file:
 
@@ -219,7 +209,7 @@ For read/search behavior, that means the hook policy is intentionally downstream
 
 - shell guard decides whether the shell command shape is allowed
 - `read_code` / markdown helpers perform the actual bounded read
-- MCP/codegraph/vector infrastructure provides the semantic and structural retrieval backend
+- Semble serves semantic queries and CodeGraph serves structural queries through their MCP servers
 
 ## Output-Bounding Policy
 
@@ -239,18 +229,18 @@ Primary edit hook files:
 - [`.codex/hooks.json`](/Users/andreborczuk/app-foundation/.codex/hooks.json)
 - [`scripts/hook_posttool_edit_validation.py`](/Users/andreborczuk/app-foundation/scripts/hook_posttool_edit_validation.py)
 
-For `Edit|Write` events, the repo-local Codex hook configuration routes through one repo-local script:
+For edit events, the repository registers one changed-path hook.
 
 - collect repo-local changed paths from the hook payload via `scripts/hook_edit_paths.py`
 - persist the changed-path set in `.codegraphcontext/workflow-state/changed_paths.json` via `scripts/workflow_evidence.py`
 - run **zero** technical validators (`ruff`, `pyright`, docstring checks) and **zero** discovery refreshes on intermediate edits so temporarily inconsistent multi-file work is never blocked
 
-Validation and discovery ownership follows the 4-layer thin ownership contract (Features `060` & `061`):
+Validation and discovery have separate owners.
 
 - **Optional intermediate validation**: `scripts/edit_code.py validate` runs guarded `pytest`, `ruff`, `pyright`, and docstring checks and persists content/config/lockfile/selector-bound evidence under `.codegraphcontext/workflow-state/evidence.json`.
 - **Mandatory closeout validation & commit evidence**: `scripts/edit_code.py sync` enforces all mandatory checks with no skip bypasses, reuses valid evidence so unchanged validated states run each validator at most once, and records commit evidence before `git commit`.
-- **Discovery ownership**: Semble MCP owns semantic search and caching; CodeGraphContext owns structural graph queries with Feature 060 refresh/freshness hooks; `codebase-lsp` owns Python types/diagnostics; bounded readers access disk directly. No legacy vector/reranker lifecycle remains.
-- **Bootstrap & sandbox isolation**: `scripts/bootstrap_session.py` pins repo-local `UV_CACHE_DIR` and preserves guarded CodeGraph warmup, while `scripts/workflow_evidence.py:repo_local_tool_env()` isolates `HOME`/`XDG_*`/UV/Semble caches inside `.codegraphcontext/`.
+- Semble owns semantic search and caching. Native CodeGraph owns its structural index and catch-up. `codebase-lsp` owns Python types and diagnostics. Bounded readers access disk directly.
+- `scripts/bootstrap_session.py` prepares the repo-local UV cache. `scripts/workflow_evidence.py:repo_local_tool_env()` isolates the subprocess home, XDG directories, UV, and Semble caches inside `.codegraphcontext/`.
 
 Current local registration shape:
 
@@ -261,7 +251,6 @@ Current local registration shape:
 Current Git hook shape (fallback safeguards for direct Git commits):
 
 - `.githooks/pre-commit` runs `scripts/git_pre_commit_lint.py`, which skips duplicate lint only when exact verified `ruff` evidence matches the staged files and config, and otherwise runs `scripts/ruff_guard.py`
-- CodeGraph refresh runs on demand. Semble owns its semantic cache independently.
 
 ## Practical Reading Order
 
@@ -270,10 +259,9 @@ If you need to trace shell-command policy, read these files in order:
 1. [`AGENTS.md`](/Users/andreborczuk/app-foundation/AGENTS.md)
 2. [`scripts/hook_pretool_dispatch.py`](/Users/andreborczuk/app-foundation/scripts/hook_pretool_dispatch.py)
 3. [`scripts/hook_enforce_code_reads.py`](/Users/andreborczuk/app-foundation/scripts/hook_enforce_code_reads.py)
-4. [`scripts/hook_enforce_refresh_guard.py`](/Users/andreborczuk/app-foundation/scripts/hook_enforce_refresh_guard.py)
-5. [`scripts/hook_enforce_pyright_guard.py`](/Users/andreborczuk/app-foundation/scripts/hook_enforce_pyright_guard.py)
-6. [`scripts/hook_enforce_ruff_guard.py`](/Users/andreborczuk/app-foundation/scripts/hook_enforce_ruff_guard.py)
-7. [`scripts/hook_enforce_git_diff_guard.py`](/Users/andreborczuk/app-foundation/scripts/hook_enforce_git_diff_guard.py)
-8. [`docs/governance/read-code-stdio-worker.md`](/Users/andreborczuk/app-foundation/docs/governance/read-code-stdio-worker.md)
+4. [`scripts/hook_enforce_pyright_guard.py`](/Users/andreborczuk/app-foundation/scripts/hook_enforce_pyright_guard.py)
+5. [`scripts/hook_enforce_ruff_guard.py`](/Users/andreborczuk/app-foundation/scripts/hook_enforce_ruff_guard.py)
+6. [`scripts/hook_enforce_git_diff_guard.py`](/Users/andreborczuk/app-foundation/scripts/hook_enforce_git_diff_guard.py)
+7. [`docs/governance/read-code-stdio-worker.md`](/Users/andreborczuk/app-foundation/docs/governance/read-code-stdio-worker.md)
 
 That order moves from high-level repo policy to dispatcher logic, then per-command guard rules, then the underlying read backend that the guards are trying to protect.

@@ -15,12 +15,9 @@ Owner: repository tooling
 - `scripts/read_code.py`
 - `scripts/read_markdown.py`
 - `scripts/read_code_health.py`
-- `scripts/cgc_index_repo.py`
-- `scripts/cgc_doctor.py`
-- `scripts/cgc_safe_index.py`
-- `scripts/cgc_owner.py`
+- `scripts/read_code_native.py`
 
-Use these when discovering code, markdown, and index health.
+Use these for bounded reads, Semble discovery, and queries against native CodeGraph.
 
 ### Governance Ledgers
 

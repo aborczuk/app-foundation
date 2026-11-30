@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run edit validation, on-demand refresh, and Git closeout."""
+"""Run edit validation and Git closeout."""
 
 from __future__ import annotations
 
@@ -78,9 +78,6 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_false",
         help="Run ruff/pyright on all provided --paths.",
     )
-
-    refresh = subparsers.add_parser("refresh", help="Run hook_refresh_indexes.py for touched paths")
-    refresh.add_argument("--paths", nargs="+", required=True, help="Touched repo-local paths.")
 
     sync = subparsers.add_parser(
         "sync",
@@ -267,15 +264,6 @@ def _dirty_paths(paths: Sequence[str] | None = None) -> set[str] | None:
     dirty = _normalize_porcelain_paths(completed.stdout or "")
     _DIRTY_PATH_CACHE[scope_paths] = set(dirty)
     return dirty
-
-
-def _has_path_changes(paths: Sequence[str]) -> bool:
-    """Return whether any requested paths have local git changes."""
-    dirty = _dirty_paths(paths)
-    if dirty is None:
-        # If git status cannot run, be conservative and continue workflow checks.
-        return True
-    return bool(dirty)
 
 
 def _changed_paths(paths: Sequence[str]) -> list[str]:
@@ -520,65 +508,6 @@ def _run_validate(
         if rc != 0:
             return rc
 
-    return 0
-
-
-def _run_refresh(paths: Sequence[str], *, changed_paths: Sequence[str] | None = None) -> int:
-    """Verify/refresh affected discovery scopes and persist commit refresh evidence."""
-    refresh_paths = list(paths)
-    if changed_paths is not None:
-        refresh_paths = sorted(dict.fromkeys(changed_paths))
-        if not refresh_paths:
-            print("[edit-code] refresh_indexes skipped: no local changes in requested paths", flush=True)
-            return 0
-    else:
-        if not _has_path_changes(paths):
-            print("[edit-code] refresh_indexes skipped: no local changes in requested paths", flush=True)
-            return 0
-
-    we = _workflow_evidence()
-    affected = we.infer_scopes_for_paths(REPO_ROOT, refresh_paths)
-    freshness = we.load_freshness_state(REPO_ROOT)
-    any_stale = any(
-        freshness.get_status(backend, scope) != "current"
-        for backend, scopes in affected.items()
-        for scope in scopes
-    )
-    if not any_stale and we.has_valid_evidence(
-        REPO_ROOT,
-        validator_id="refresh",
-        paths=refresh_paths,
-        selectors=refresh_paths,
-    ):
-        print("[edit-code] refresh_indexes skipped: discovery scopes current with valid evidence", flush=True)
-        return 0
-
-    payload = json.dumps({"tool_input": {"paths": refresh_paths}})
-    rc = _run_command(
-        ["uv", "run", "--no-sync", "python", "scripts/hook_refresh_indexes.py"],
-        label="refresh_indexes",
-        stdin_payload=payload,
-    )
-    if rc != 0:
-        for backend, scopes in affected.items():
-            for scope in scopes:
-                we.mark_scope_unverifiable(
-                    REPO_ROOT,
-                    backend=backend,
-                    scope=scope,
-                    error=f"refresh_indexes exited with code {rc}",
-                )
-        return rc
-
-    for backend, scopes in affected.items():
-        for scope in scopes:
-            we.mark_scope_current(REPO_ROOT, backend=backend, scope=scope)
-    we.record_validation_evidence(
-        REPO_ROOT,
-        validator_id="refresh",
-        paths=refresh_paths,
-        selectors=refresh_paths,
-    )
     return 0
 
 
@@ -1027,8 +956,6 @@ def main(argv: Sequence[str] | None = None) -> int:
             skip_pyright=args.skip_pyright,
             changed_only=args.changed_only,
         )
-    if args.command == "refresh":
-        return _run_refresh(paths)
     if args.command == "task":
         if args.task_command == "add":
             return _run_task_add(

@@ -76,7 +76,18 @@ def test_foundation_passes_native_codex_settings_and_portable_hooks(tmp_path: Pa
     )
     assert config["hooks"]["PreToolUse"][0]["hooks"][0]["command"].endswith("'/opt/shared runtime/scripts/hook_pretool_dispatch.py'")
     assert config["hooks"]["PostToolUse"][0]["hooks"][0]["command"].endswith("'/opt/shared runtime/scripts/hook_posttool_edit_validation.py'")
-    assert all(server["args"][2] == "/opt/shared runtime" for server in full["mcp_servers"])
+    servers = {server["name"]: server for server in full["mcp_servers"]}
+    assert servers["semble"]["args"][2] == servers["codebase-lsp"]["args"][2] == "/opt/shared runtime"
+    assert servers["codegraph"] == {
+        "name": "codegraph",
+        "transport": "stdio",
+        "command": "env",
+        "args": [
+            "CODEGRAPH_MCP_TOOLS=explore,search,callers,callees,impact,status",
+            "codegraph", "serve", "--mcp", "--no-telemetry", "--path", ".",
+        ],
+    }
+    assert base["mcp_servers"] == []
     assert reduced["kwargs"] == full["kwargs"]
     assert hooks_only["kwargs"] == full["kwargs"]
     assert hooks_only["mcp_servers"] == []

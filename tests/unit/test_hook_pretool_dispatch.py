@@ -237,4 +237,4 @@ def test_apply_patch_payload_without_command_skips_code_read_guard(monkeypatch, 
     assert hook_pretool_dispatch.main() == 0
     assert capsys.readouterr().out.strip() == ""
     assert "hook_enforce_code_reads.py" not in loaded_scripts
-    assert "hook_enforce_refresh_guard.py" in loaded_scripts
+    assert "hook_enforce_refresh_guard.py" not in loaded_scripts

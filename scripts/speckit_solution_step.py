@@ -401,7 +401,7 @@ def finalize_solution(feature_id: str, correlation_id: str, *, phase: str = "sol
     repo_root, feature_dir, plan_path = _resolve_solution_paths(feature_id)
     bootstrap_summary = bootstrap_session(repo_root)
     if not bootstrap_summary["bootstrap_ok"]:
-        raise RuntimeError(bootstrap_summary["codegraph_detail"] or "session bootstrap failed")
+        raise RuntimeError(bootstrap_summary.get("detail") or "session bootstrap failed")
 
     tasks_path = feature_dir / "tasks.md"
     estimates_path = feature_dir / "estimates.md"

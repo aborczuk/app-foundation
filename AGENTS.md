@@ -70,19 +70,12 @@ Never read `.speckit/*-ledger.jsonl` files directly. All access routes through s
 
 ## Operational Bootstrap
 
-### Codebase MCP Toolkit (4-Layer Thin Ownership Contract — Feature 061)
+### Codebase MCP Toolkit
 
-1. **Semble** (server name: `semble`) — MCP-managed semantic codebase research via fast candidate search and related-code discovery.
-   - Registration: `/Users/andreborczuk/app-foundation/.venv/bin/semble --content all` with `cwd: /Users/andreborczuk/app-foundation`, `default_tools_approval_mode = "approve"`, and `SEMBLE_CACHE_LOCATION=/Users/andreborczuk/app-foundation/.codegraphcontext/semble-cache`.
-   - Use Semble first for codebase research. It returns file and line anchors without dumping file bodies.
-2. **CodeGraphContext** (server name: `codegraph`) — structural code graph for callers, callees, dependencies, inheritance hierarchy, impact/blast radius, and call chains.
-   - Registration: `uv run cgc mcp start` with `cwd: /Users/andreborczuk/app-foundation`.
-   - Feature 060 owns safe indexing, refresh, recovery, and freshness evidence through `cgc_safe_index.py`, `hook_refresh_indexes.py`, and `workflow_evidence.py`.
-3. **codebase-lsp** (server name: `codebase-lsp`) — pyright-backed type inference and diagnostics:
-   - `get_type` — infer the Python type at a specific source location (file, line, column)
-   - `get_diagnostics` — return the full pyright diagnostic list for a Python file
-   - Registration: `uv run python -m mcp_codebase` with `cwd: /Users/andreborczuk/app-foundation`
-4. **Direct bounded disk reads** (`scripts/read_code.py window`, `scripts/read_markdown.py`) — deterministic line-bounded reads directly from disk with zero index dependencies.
+1. **Semble** (`semble`) owns semantic search and related-code discovery. Start there for codebase research. The MCP launcher uses `.venv/bin/semble --content all` and preserves the cache at `.codegraphcontext/semble-cache`.
+2. **CodeGraph** (`codegraph`) owns structural discovery and its SQLite index. The pinned binary serves MCP from the checkout and exposes `explore`, `search`, `callers`, `callees`, `impact`, and `status` with the `codegraph_` prefix.
+3. **codebase-lsp** runs `uv run python -m mcp_codebase` from the checkout. Pyright powers `get_type` and `get_diagnostics`.
+4. **Bounded reads** use `scripts/read_code.py window` and `scripts/read_markdown.py` for current source and documentation directly from disk.
 
 1. Think Before Coding
 Don't assume. Don't hide confusion. Surface tradeoffs.
@@ -120,151 +113,13 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 
 These guidelines are working if: fewer unnecessary changes in diffs, fewer rewrites due to overcomplication, and clarifying questions come before implementation rather than after mistakes.
 
-## Operational Bootstrap
-
 ### Codebase Reading and Discovery
 
-Use Semble first for repository codebase research. Use repository `read_code.py` for bounded local inspection after Semble returns file and line anchors. Direct text-search tools and broad shell reads are banned in this repo by hook.
-
-Pick the query mode by what you need:
-
-- Semble `search` as the first lookup mode for natural-language descriptions, behavior, symbols, strings, or the best matching seam.
-- Semble `find_related` after a Semble result gives a file and line anchor and you need similar chunks before structural analysis.
-- `context` when Semble is unavailable or when you need the existing read-code semantic reader for a focused follow-up.
-- `find` when you want exact structural matches or need to enumerate occurrences of a known symbol, pattern, or text.
-- `analyze` after you have a candidate and need callers, callees, dependencies, or structural context.
-
-Primary tools:
-
-- Semble MCP tools (`search`, `find_related`) — first-pass codebase research and related-code candidate discovery across code, docs, and config. CLI fallback for diagnostics: `SEMBLE_CACHE_LOCATION=/Users/andreborczuk/app-foundation/.codegraphcontext/semble-cache uv run --no-sync semble search "<query>" . -k 5 --max-snippet-lines 0 --content all`.
-- `scripts/read_code.py` — bounded local reader for Python, shell, YAML, Markdown, and code-like files after candidate anchoring. It also exposes structural search and semantic context lookup when Semble is unavailable.
-- `codebase-lsp` — type inference and diagnostics for Python files.
-
-
-### Code Reading Workflow
-
-Read code by intent, not by guessing file windows.
-
-First use Semble to get anchors without body dumps:
-
-- MCP: `search(query, repo="/Users/andreborczuk/app-foundation", top_k=5, max_snippet_lines=10)`
-- MCP: `find_related(file_path, line, repo="/Users/andreborczuk/app-foundation", top_k=5, max_snippet_lines=10)`
-- CLI fallback: `SEMBLE_CACHE_LOCATION=/Users/andreborczuk/app-foundation/.codegraphcontext/semble-cache uv run --no-sync semble search "<query>" . -k 5 --max-snippet-lines 10 --content all`
-
-Then use the guarded CLI read surface for exact bounded inspection:
-
-- `uv run --no-sync python scripts/read_code.py context "<query>" --path <file>`
-- `uv run --no-sync python scripts/read_code.py find <command> <query>`
-- `uv run --no-sync python scripts/read_code.py analyze <command> <query>`
-- `uv run --no-sync python scripts/read_code.py window <file> <start> <end>`
-
-The Semble MCP server keeps model/index state warm for the agent session. The CLI fallback (`scripts/read_code.py context`) uses the same workspace cache, and `scripts/read_code.py find` / `analyze` query `graphify-out/graph.json` directly without any repo-owned vector DB or reranker.
-
-0. **Start with Semble**
-   - Use Semble `search` for natural-language queries, symbols, strings, docs, config, or the best matching seam.
-   - Use `max_snippet_lines=10` for a compact preview; select the candidate, then read only its bounded local window.
-   - If the first anchor is close but not enough, use Semble `find_related` from the candidate file and line.
-
-   Examples:
-
-   - `search("task validator format gate", repo="/Users/andreborczuk/app-foundation", top_k=5, max_snippet_lines=10)`
-   - `find_related("scripts/speckit_tasks_gate.py", 75, repo="/Users/andreborczuk/app-foundation", top_k=5, max_snippet_lines=10)`
-
-1. **Use read-code `context` only when needed**
-   - Use `read_code.py context` when Semble is unavailable, when you need read-code's semantic reader specifically, or when a Semble anchor needs a focused semantic follow-up.
-
-
-   Examples:
-
-   - `uv run --no-sync python scripts/read_code.py context "how read_code resolves semantic candidates"`
-   - `uv run --no-sync python scripts/read_code.py context "_resolve_pattern_anchor"`
-2. **Inspect ranked results sequentially**
-    - It returns one result at a time.
-    - If the first result is not the right seam, step through candidates by using `--next-candidate` or `--candidate-index N`.
-
-   Examples:
-
-   - `uv run --no-sync python scripts/read_code.py context "semantic candidate resolution" --next-candidate`
-   - `uv run --no-sync python scripts/read_code.py context "semantic candidate resolution" --candidate-index 2`
-3. **Dig for Body**
-    - If you believe it is the right candidate, send `--inline-body` to get the body of the function.
-    - Prefer the same `context` query first and request `--inline-body` only after that bounded read, matching the existing gating behavior.
-
-   Examples:
-
-   - `uv run --no-sync python scripts/read_code.py context "_resolve_pattern_anchor" --inline-body`
-
-4. **For code symbols, Find Call Sites and Usages with Graph Discovery (The Standard Next Step)**
-
-   Once Semble or `context` anchors a candidate and `find` returns a result with a `unit_id`, use read_code's analyze mode to find where it's called:
-
-   - `uv run --no-sync python scripts/read_code.py analyze callers _resolve_pattern_anchor` to find all functions that call this
-   - `uv run --no-sync python scripts/read_code.py analyze calls read_code_context` to find all functions this calls
-   - `uv run --no-sync python scripts/read_code.py analyze variable vector_candidates` to find where a variable is used
-
-   The compact match output will hint which analysis to run next.
-
-5. **You can dig for more context within a file with the same function and optional file path**
-
-   Examples:
-
-   - `uv run --no-sync python scripts/read_code.py context "_resolve_pattern_anchor" --path src/mcp_codebase/read_code.py`
-
-6. **Advanced Graph Analysis (when needed)**
-
-   Use `read_code analyze` to map blast radius, inheritance, imports, dead-code, and other structural questions.
-
-   - Do not use broad `find content` for reassurance once the relevant file or seam is already known; prefer `analyze` or a narrower `context` query.
-
-   Examples:
-
-   - `read_code_analyze("deps", ["src.mcp_codebase.read_code"])` for module dependencies
-   - `read_code_analyze("tree", ["SomeClass"])` for inheritance hierarchy
-   - `read_code_analyze("dead-code", [])` for unused functions
-
-   **Find commands** (`read_code find`):
-- `name <symbol>` — exact name match for functions, classes, variables
-- `pattern <substring>` — substring matching across symbols
-- `type <type_name>` — all elements of a specific type (function, class, etc.)
-- `variable <name>` — find variables and their usage
-- `content <query>` — full-text search of code and docstrings
-- `decorator <name>` — find functions with a specific decorator
-- `argument <param_name>` — find functions that take a specific parameter
-
-Examples:
-- `read_code_find("name", ["_emit_strict_resolution_failure"])`
-- `read_code_find("pattern", ["vector_match"])`
-- `read_code_find("content", ["semantic search"])`
-
-**Analyze commands** (`read_code analyze`):
-- `callers <symbol>` — find all functions that call this function
-- `calls <symbol>` — find all functions this function calls
-- `chain <func1> <func2>` — show call chain between two functions
-- `deps <module>` — show dependencies and imports for a module
-- `tree <class>` — show inheritance hierarchy for a class
-- `complexity` — show cyclomatic complexity for functions
-- `dead-code` — find potentially unused functions and classes
-- `overrides <method>` — find all implementations of a method across classes
-- `variable <name>` — analyze where a variable is defined and used
-
-7. **After using context to get a seam, for Markdown symbols, use this dig workflow:**
-
-   - Use `context` for bounded markdown discovery through the semantic reader first.
-
-   - Use `read_markdown_headings` when you need markdown structure discovery: `uv run python scripts/read_markdown.py --headings <file>` — lists headings with line numbers.
-   - Use `read_markdown_section` when you need an exact heading title: `uv run python scripts/read_markdown.py <file> "<exact heading title>"` — reads one markdown section. Use sparingly because it can be extra tokens.
-   
-   - This keeps markdown reads bounded and intent-driven, just like code reads.
-
-8. If CodeGraph is stale after structural edits, use the guarded Feature 060 refresh path through `scripts/hook_refresh_indexes.py` or `scripts/cgc_safe_index.py`.
-
-### Accepted Read Path Summary
-
-- Codex agents should use Semble MCP first for normal semantic codebase research (`search`, `find_related`).
-- Codex agents should use CodeGraphContext through `scripts/read_code.py find` / `analyze` or the `codegraph` MCP for structural callers, callees, dependencies, hierarchy, and blast-radius analysis.
-- Codex agents should use the guarded `scripts/read_code.py` CLI (`window`, `headings`, `context`, `find`, `analyze`) for bounded local inspection directly from disk or CLI fallback when MCP is unavailable.
-- Legacy repo-owned vector DBs and warmed rerankers have been retired (Feature `061`); Feature 060 CodeGraph lifecycle wrappers remain active for structural discovery.
-
+1. Use Semble `search(query, repo="/Users/andreborczuk/app-foundation", top_k=5, max_snippet_lines=10)` for a first anchor. Use `find_related(file_path, line, repo="/Users/andreborczuk/app-foundation", top_k=5, max_snippet_lines=10)` for related code.
+2. Use CodeGraph for structural questions about the anchored symbol. The guarded CLI supports `read_code.py find name|pattern|variable <query>` and `read_code.py analyze callers|calls|impact <symbol>`. Run `uv run --no-sync python scripts/read_code.py analyze status` for the upstream index state.
+3. Read the exact source with `uv run --no-sync python scripts/read_code.py window <file> <start> <end>`. Keep each window at 40 lines or fewer. For Markdown, use `scripts/read_markdown.py --headings <file>` or `scripts/read_markdown.py <file> "<exact heading>"`. Direct shell reads and broad text searches are denied by the repository hooks.
+4. If Semble MCP is unavailable, use `uv run --no-sync python scripts/read_code.py context "<query>" --path <file>` or the Semble CLI with `SEMBLE_CACHE_LOCATION=.codegraphcontext/semble-cache`. Use `--next-candidate` or `--candidate-index N` to move through results. Request `--inline-body` after the bounded context call for the same query.
+5. If CodeGraph reports pending files or is unavailable, use a bounded disk window for current content. CodeGraph reconciles edits itself, including edits made while disconnected. Installation and one-time initialization are documented in the [CodeGraph quickstart](specs/064-replace-cgc-codegraph/quickstart.md).
 
 ### Edit Efficiency
 
@@ -275,9 +130,9 @@ Examples:
 | Edit tracking | `scripts/hook_posttool_edit_validation.py` + `scripts/workflow_evidence.py` | `PostToolUse` on `Edit|Write|MultiEdit|apply_patch`. Records changed paths under `.codegraphcontext/workflow-state/changed_paths.json`. Runs **zero** validators and **zero** discovery refreshes so multi-file intermediate edits are never blocked. |
 | Optional intermediate validation | `scripts/edit_code.py validate` | Agent-invoked on demand. Runs `pytest_guard`, `ruff_guard`, `pyright_guard`, and `validate_python_docstrings` using content/config/lockfile/selector-bound evidence in `.codegraphcontext/workflow-state/evidence.json`. |
 | Mandatory closeout validation & commit evidence | `scripts/edit_code.py sync` | Task closeout. Runs the same validation engine with **no skip bypasses** (`--skip-ruff` / `--skip-pyright` removed from `sync`), reuses valid evidence so unchanged states run each validator at most once, and emits commit evidence before `git commit`. |
-| Discovery lifecycles | Semble MCP + CodeGraphContext | Semble owns semantic indexing/cache; Feature 060 owns CodeGraph structural refresh, recovery, and freshness evidence. Zero repo-owned legacy vector/reranker lifecycle. |
+| Discovery lifecycles | Semble and native CodeGraph | Semble owns its semantic cache. The upstream CodeGraph daemon owns its index, watcher, and catch-up. |
 | Commit fallback safeguards | `.githooks/pre-commit` (`scripts/git_pre_commit_lint.py`) | Direct Git commits. Always active; skips duplicate `ruff` only when persisted evidence matches exact staged content and config. |
-| Session bootstrap & sandbox isolation | `scripts/bootstrap_session.py`, `scripts/workflow_evidence.py:repo_local_tool_env` | Pins repo-local `UV_CACHE_DIR`, isolates `HOME`/`XDG_*`/Semble caches inside `.codegraphcontext/`, and preserves guarded CodeGraph warmup. |
+| Session bootstrap & sandbox isolation | `scripts/bootstrap_session.py`, `scripts/workflow_evidence.py:repo_local_tool_env` | Bootstrap prepares the repo-local UV cache. The subprocess environment helper isolates `HOME`, `XDG_*`, UV, and Semble caches under `.codegraphcontext/`. |
 
 - Use `scripts/edit_code.py` to edit code in this repo:
 ```bash
@@ -287,7 +142,7 @@ uv run python scripts/edit_code.py sync --paths <touched-paths> --tests <pytest-
 - Replace `<touched-paths>` with the files changed in the edit batch, and `<pytest-selectors>` with the minimal targeted tests for that batch.
 - Read the exact seam once before editing.
 - Work seam-by-seam: finish one seam before starting another.
-- Default to the smallest coherent edit batch that keeps the seam clear: one file when practical, or a tightly related set of files when that avoids repeated refresh/index overhead.
+- Default to the smallest coherent edit batch that keeps the seam clear: one file when practical, or a tightly related set of files that can be validated together.
 - Prefer one high-quality seam read per active file (function/class level) and derive the full file edit plan from that snapshot.
 - Apply one consolidated patch per file when possible instead of many tiny hunks.
 - For multi-file work, prepare edits from initial seam reads, apply file-by-file, then run one targeted validation pass for the batch.
@@ -295,7 +150,7 @@ uv run python scripts/edit_code.py sync --paths <touched-paths> --tests <pytest-
 - Use scripted transforms for repetitive mechanical edits across many files; do not hand-edit the same mechanical change file-by-file.
 - Reread only on concrete signals: patch failure, failing tests/lint/LSP diagnostics, or explicit ambiguity from the diff.
 - After each edit batch, run a validation loop before starting the next batch.
-- Validation loop: targeted tests for the touched behavior via `uv run --no-sync python scripts/pytest_guard.py run -- <pytest args>`, codebase-lsp diagnostics for touched Python files, and `uv run ruff check` (via `scripts/ruff_guard.py <python-paths>` when applicable).
+- Validation loop: targeted tests for the touched behavior via `uv run --no-sync python scripts/pytest_guard.py run -- <pytest args>`, codebase-lsp diagnostics for touched Python files, and `scripts/ruff_guard.py <python-paths>` when applicable.
 - Guard I/O pattern for all new wrappers and validators:
   - accept narrow, structured inputs only; prefer explicit file paths, task ids, feature ids, or selectors over broad repo scans
   - print a compact summary first, then a bounded failure excerpt, and always provide a log or artifact path for the full output
@@ -309,12 +164,11 @@ uv run python scripts/edit_code.py sync --paths <touched-paths> --tests <pytest-
   ```
 - This unified command handles technical validation (tests/lint), behavioral QA (via `speckit_behavioral_qa.py`), ledger auditing, and GitHub syncing.
 - Raw `ruff` CLI invocations are blocked by PreToolUse hook; use `edit_validate` or `scripts/ruff_guard.py`.
-- Raw `pytest`, `pyright`, and `hook_refresh_indexes.py` CLI invocations are blocked by PreToolUse hook; use `edit_validate` / `edit_sync` flow (or `scripts/pytest_guard.py` where explicitly needed).
+- Raw `pytest` and `pyright` CLI invocations are blocked by PreToolUse hook; use `edit_validate` / `edit_sync` flow (or `scripts/pytest_guard.py` where explicitly needed).
 - Raw `git diff` CLI invocations are blocked by PreToolUse hook; use `python scripts/git_diff_guard.py [diff args]` for bounded diff inspection.
 - Do not advance past an edit batch until its validation loop passes or the failure is understood and intentionally deferred.
 - Verify once after the patch set is complete as a final end-to-end pass, not instead of batch-level validation.
 - Treat a completed edit as the basic unit of work: keep the patch set coherent, verify it, then hand it off as one synced change.
-- Semble and Graphify own their own discovery lifecycles; refresh Graphify natively via `.venv/bin/graphify update .` when structural changes need updating.
 
 ### Final Edit Handoff
 

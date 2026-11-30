@@ -143,8 +143,7 @@ def test_sync_rejects_closeout_when_any_mandatory_check_fails(
     failing_label: str,
 ) -> None:
     """Closeout sync must fail closed and never commit when any validator fails."""
-    repo = _setup_fake_repo(tmp_path, monkeypatch)
-    we.mark_paths_stale(repo, ["src/app.py"])
+    _setup_fake_repo(tmp_path, monkeypatch)
     git_calls: list[list[str]] = []
 
     def fake_run_command(command: list[str], *, label: str, stdin_payload: str | None = None) -> int:
@@ -166,14 +165,13 @@ def test_sync_rejects_closeout_when_any_mandatory_check_fails(
     assert git_calls == []
 
 
-def test_sync_preserves_stale_discovery_and_clears_edit_tracking(
+def test_sync_runs_validators_and_clears_edit_tracking(
     tmp_path: Path,
     monkeypatch,
 ) -> None:
-    """Sync clears edit tracking while leaving stale scopes eligible for on-demand refresh."""
+    """Sync clears edit tracking after running the required validators."""
     repo = _setup_fake_repo(tmp_path, monkeypatch)
     we.record_changed_paths(repo, ["src/app.py"])
-    we.mark_paths_stale(repo, ["src/app.py"])
     labels: list[str] = []
 
     monkeypatch.setattr(
@@ -194,5 +192,5 @@ def test_sync_preserves_stale_discovery_and_clears_edit_tracking(
     )
     assert rc == 0
     assert labels == ["pytest_guard", "ruff_check", "pyright", "docstrings"]
-    assert we.load_freshness_state(repo).get_status("codegraph", "src") == "stale"
+    assert not (we.workflow_state_dir(repo) / "freshness.json").exists()
     assert we.load_changed_paths(repo) == []

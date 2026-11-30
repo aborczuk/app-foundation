@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import importlib.util
-import json
 import subprocess
 import sys
 from pathlib import Path
@@ -97,52 +96,6 @@ def test_validate_runs_pytest_guard_ruff_and_pyright(monkeypatch) -> None:
     ]
 
 
-def test_refresh_routes_through_hook_refresh_indexes(monkeypatch) -> None:
-    """Check the manual refresh command uses the index refresh script."""
-    calls: list[_RunCall] = []
-    evidence = edit_code._workflow_evidence()
-    monkeypatch.setattr(evidence, "has_valid_evidence", lambda *a, **kw: False)
-    monkeypatch.setattr(evidence, "record_validation_evidence", lambda *a, **kw: None)
-
-    def fake_run(cmd, **kwargs):
-        """Report one changed path and capture the refresh command."""
-        calls.append({"cmd": list(cmd), "input": kwargs.get("input")})
-        if cmd[:3] == ["git", "status", "--porcelain"]:
-            return _completed(0, stdout=" M scripts/read_code.py\n")
-        return _completed(0)
-
-    monkeypatch.setattr(edit_code.subprocess, "run", fake_run)
-
-    exit_code = edit_code.main(
-        [
-            "refresh",
-            "--paths",
-            "scripts/read_code.py",
-            "AGENTS.md",
-        ]
-    )
-
-    assert exit_code == 0
-    assert calls[0]["cmd"] == [
-        "git",
-        "status",
-        "--porcelain",
-        "--untracked-files=normal",
-        "--",
-        "scripts/read_code.py",
-        "AGENTS.md",
-    ]
-    assert calls[1]["cmd"] == [
-        "uv",
-        "run",
-        "--no-sync",
-        "python",
-        "scripts/hook_refresh_indexes.py",
-    ]
-    payload = json.loads(str(calls[1]["input"]))
-    assert payload == {"tool_input": {"paths": ["scripts/read_code.py", "AGENTS.md"]}}
-
-
 def test_sync_validates_and_commits_without_refresh_or_push(monkeypatch) -> None:
     """Verify closeout reaches Git without refreshing CodeGraph."""
     calls: list[_RunCall] = []
@@ -227,39 +180,6 @@ def test_sync_validates_and_commits_without_refresh_or_push(monkeypatch) -> None
     assert calls[7]["cmd"] == ["git", "commit", "-m", "test commit"]
     assert len(calls) == 8
     assert status_calls["count"] == 1
-
-
-def test_refresh_skips_when_paths_are_clean(monkeypatch, capsys) -> None:
-    """Check that a clean path skips manual refresh."""
-    calls: list[_RunCall] = []
-
-    def fake_run(cmd, **kwargs):
-        """Capture commands and return an empty Git status."""
-        calls.append({"cmd": list(cmd), "input": kwargs.get("input")})
-        if cmd[:3] == ["git", "status", "--porcelain"]:
-            return _completed(0, stdout="")
-        return _completed(0)
-
-    monkeypatch.setattr(edit_code.subprocess, "run", fake_run)
-
-    exit_code = edit_code.main(["refresh", "--paths", "scripts/read_code.py"])
-    captured = capsys.readouterr()
-
-    assert exit_code == 0
-    assert "refresh_indexes skipped" in captured.out
-    assert calls == [
-        {
-            "cmd": [
-                "git",
-                "status",
-                "--porcelain",
-                "--untracked-files=normal",
-                "--",
-                "scripts/read_code.py",
-            ],
-            "input": None,
-        }
-    ]
 
 
 def test_sync_skips_when_paths_are_clean(monkeypatch, capsys) -> None:
@@ -600,15 +520,17 @@ def test_run_command_shows_full_command_in_verbose_mode(monkeypatch, capsys) -> 
 
 
 def test_paths_outside_repo_are_rejected(tmp_path: Path, capsys) -> None:
-    """Check that refresh rejects paths outside the repository."""
+    """Check that validation rejects paths outside the repository."""
     outside = tmp_path / "outside.py"
     outside.write_text("print('x')\n", encoding="utf-8")
 
     exit_code = edit_code.main(
         [
-            "refresh",
+            "validate",
             "--paths",
             str(outside),
+            "--tests",
+            "tests/unit/test_edit_code.py",
         ]
     )
 

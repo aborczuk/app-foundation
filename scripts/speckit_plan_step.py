@@ -896,7 +896,7 @@ def prepare_triage(feature_id: str) -> dict[str, Any]:
     """Scaffold the triage-first plan shell and embed bounded internal discovery."""
     bootstrap_summary = bootstrap_session(REPO_ROOT)
     if not bootstrap_summary["bootstrap_ok"]:
-        detail = bootstrap_summary.get("detail") or bootstrap_summary.get("codegraph_detail")
+        detail = bootstrap_summary.get("detail")
         raise RuntimeError(detail or "session_bootstrap_failed")
 
     feature_dir, spec_file, plan_file = _resolve_feature_paths(feature_id)

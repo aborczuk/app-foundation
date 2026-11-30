@@ -41,7 +41,7 @@
           {
             "type": "command",
             "command": "python3 /Users/andreborczuk/app-foundation/scripts/hook_posttool_edit_validation.py",
-            "statusMessage": "Running post-edit validation and scoped refresh..."
+            "statusMessage": "Recording changed paths..."
           }
         ]
       }

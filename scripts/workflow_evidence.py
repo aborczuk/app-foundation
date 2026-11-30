@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Shared stdlib-only workflow evidence, freshness state, and repo-local tool environment."""
+"""Shared stdlib-only workflow evidence and repo-local tool environment."""
 
 from __future__ import annotations
 
@@ -22,13 +22,6 @@ CONFIG_FILES: tuple[str, ...] = (
     "pytest.ini",
 )
 LOCK_FILE = "uv.lock"
-VALID_FRESHNESS_STATUSES: frozenset[str] = frozenset({"current", "stale", "unverifiable"})
-KNOWN_SCOPES: tuple[str, ...] = ("scripts", "src", "tests", "specs")
-CODEGRAPH_SCOPES: frozenset[str] = frozenset({"scripts", "src", "tests"})
-IGNORE_DIRS_DEFAULT = (
-    "node_modules,venv,.venv,env,.env,dist,build,target,out,.git,.idea,.vscode,"
-    "__pycache__,.uv-cache,logs,shadow-runs"
-)
 
 
 @dataclass(frozen=True)
@@ -42,36 +35,6 @@ class EvidenceRecord:
     python_minor: str
     recorded_at_utc: str
     metadata: dict[str, Any] = field(default_factory=dict)
-
-
-@dataclass(frozen=True)
-class ScopeFreshness:
-    """Freshness status for one discovery backend and scope."""
-
-    status: str
-    edit_signature: str = ""
-    last_error: str = ""
-    updated_at_utc: str = ""
-
-
-@dataclass
-class FreshnessState:
-    """Per-backend, per-scope discovery freshness map."""
-
-    backends: dict[str, dict[str, ScopeFreshness]] = field(default_factory=dict)
-
-    def get_entry(self, backend: str, scope: str) -> ScopeFreshness:
-        """Return the freshness record for a backend and scope, defaulting to current."""
-        return self.backends.get(backend, {}).get(scope, ScopeFreshness(status="current"))
-
-    def get_status(self, backend: str, scope: str) -> str:
-        """Return the status string for a backend and scope."""
-        return self.get_entry(backend, scope).status
-
-    def stale_scopes(self, backend: str) -> list[str]:
-        """Return sorted scopes currently marked stale or unverifiable for a backend."""
-        entries = self.backends.get(backend, {})
-        return sorted(scope for scope, item in entries.items() if item.status != "current")
 
 
 def _utc_now_iso() -> str:
@@ -283,143 +246,22 @@ def has_valid_evidence(
     return entry.get("digest") == expected and entry.get("validator_id") == validator_id
 
 
-def infer_scopes_for_paths(repo_root: Path, raw_paths: Sequence[str | Path]) -> dict[str, list[str]]:
-    """Map repo-local paths to affected discovery backends and scope names."""
-    norm_paths = normalize_repo_paths(repo_root, raw_paths)
-    codegraph_scopes: set[str] = set()
-    vector_scopes: set[str] = set()
-    for rel in norm_paths:
-        top = rel.split("/", 1)[0]
-        scope = top if top in KNOWN_SCOPES else "repo"
-        vector_scopes.add(scope)
-        if scope in CODEGRAPH_SCOPES or rel.endswith((".py", ".pyi")):
-            codegraph_scopes.add(scope)
-    result: dict[str, list[str]] = {}
-    if codegraph_scopes:
-        result["codegraph"] = sorted(codegraph_scopes)
-    if vector_scopes:
-        result["vector"] = sorted(vector_scopes)
-    return result
-
-
-def load_freshness_state(repo_root: Path) -> FreshnessState:
-    """Load persisted per-backend, per-scope freshness state (failing closed on corrupt JSON)."""
-    raw = _read_json_dict(workflow_state_dir(repo_root) / "freshness.json")
-    raw_backends = raw.get("backends")
-    if not isinstance(raw_backends, dict):
-        return FreshnessState()
-    backends: dict[str, dict[str, ScopeFreshness]] = {}
-    for backend, scopes in raw_backends.items():
-        if not isinstance(scopes, dict):
-            continue
-        parsed_scopes: dict[str, ScopeFreshness] = {}
-        for scope, info in scopes.items():
-            if not isinstance(info, dict):
-                continue
-            status = str(info.get("status", "unverifiable"))
-            if status not in VALID_FRESHNESS_STATUSES:
-                status = "unverifiable"
-            parsed_scopes[str(scope)] = ScopeFreshness(
-                status=status,
-                edit_signature=str(info.get("edit_signature", "")),
-                last_error=str(info.get("last_error", "")),
-                updated_at_utc=str(info.get("updated_at_utc", "")),
-            )
-        backends[str(backend)] = parsed_scopes
-    return FreshnessState(backends=backends)
-
-
-def _save_freshness_state(repo_root: Path, state: FreshnessState) -> None:
-    """Persist freshness state atomically to freshness.json."""
-    serialized = {
-        backend: {scope: asdict(entry) for scope, entry in scopes.items()}
-        for backend, scopes in state.backends.items()
-    }
-    _atomic_write_json(
-        workflow_state_dir(repo_root) / "freshness.json",
-        {"backends": serialized, "updated_at_utc": _utc_now_iso()},
-    )
-
-
-def mark_paths_stale(repo_root: Path, raw_paths: Sequence[str | Path]) -> FreshnessState:
-    """Mark all discovery backends and scopes affected by raw_paths as stale."""
-    affected = infer_scopes_for_paths(repo_root, raw_paths)
-    state = load_freshness_state(repo_root)
-    now = _utc_now_iso()
-    for backend, scopes in affected.items():
-        backend_map = state.backends.setdefault(backend, {})
-        for scope in scopes:
-            prev = backend_map.get(scope)
-            backend_map[scope] = ScopeFreshness(
-                status="stale",
-                edit_signature=prev.edit_signature if prev else "",
-                last_error="",
-                updated_at_utc=now,
-            )
-    _save_freshness_state(repo_root, state)
-    return state
-
-
-def mark_scope_current(
-    repo_root: Path,
-    *,
-    backend: str,
-    scope: str,
-    edit_signature: str = "",
-) -> FreshnessState:
-    """Mark a discovery backend and scope as current after a verified refresh."""
-    state = load_freshness_state(repo_root)
-    state.backends.setdefault(backend, {})[scope] = ScopeFreshness(
-        status="current",
-        edit_signature=edit_signature,
-        last_error="",
-        updated_at_utc=_utc_now_iso(),
-    )
-    _save_freshness_state(repo_root, state)
-    return state
-
-
-def mark_scope_unverifiable(
-    repo_root: Path,
-    *,
-    backend: str,
-    scope: str,
-    error: str,
-) -> FreshnessState:
-    """Mark a discovery backend and scope as unverifiable with captured error detail."""
-    state = load_freshness_state(repo_root)
-    state.backends.setdefault(backend, {})[scope] = ScopeFreshness(
-        status="unverifiable",
-        edit_signature="",
-        last_error=error.strip(),
-        updated_at_utc=_utc_now_iso(),
-    )
-    _save_freshness_state(repo_root, state)
-    return state
-
-
-def stale_scopes_for_backend(repo_root: Path, backend: str) -> list[str]:
-    """Return sorted scopes that are stale or unverifiable for the given backend."""
-    return load_freshness_state(repo_root).stale_scopes(backend)
-
-
 def repo_local_tool_env(
     repo_root: Path | None = None,
     *,
     base_env: Mapping[str, str] | None = None,
 ) -> dict[str, str]:
-    """Build a subprocess env isolating HOME, XDG_*, UV, Semble, and CGC inside the repo."""
+    """Keep validation and Semble subprocess caches inside the repo."""
     root = (repo_root or REPO_ROOT).resolve()
-    cgc_dir = root / ".codegraphcontext"
-    db_dir = cgc_dir / "db"
-    home_dir = cgc_dir / "home"
-    xdg_config = cgc_dir / "xdg" / "config"
-    xdg_cache = cgc_dir / "xdg" / "cache"
-    xdg_data = cgc_dir / "xdg" / "data"
-    uv_cache = cgc_dir / ".uv-cache"
-    semble_cache = cgc_dir / "semble-cache"
+    cache_root = root / ".codegraphcontext"
+    home_dir = cache_root / "home"
+    xdg_config = cache_root / "xdg" / "config"
+    xdg_cache = cache_root / "xdg" / "cache"
+    xdg_data = cache_root / "xdg" / "data"
+    uv_cache = cache_root / ".uv-cache"
+    semble_cache = cache_root / "semble-cache"
 
-    for directory in (cgc_dir, db_dir, home_dir, xdg_config, xdg_cache, xdg_data, uv_cache, semble_cache):
+    for directory in (home_dir, xdg_config, xdg_cache, xdg_data, uv_cache, semble_cache):
         directory.mkdir(parents=True, exist_ok=True)
 
     env = dict(os.environ if base_env is None else base_env)
@@ -427,13 +269,6 @@ def repo_local_tool_env(
     env["XDG_CONFIG_HOME"] = str(xdg_config)
     env["XDG_CACHE_HOME"] = str(xdg_cache)
     env["XDG_DATA_HOME"] = str(xdg_data)
-    env["CODEGRAPH_CONTEXT_DIR"] = str(cgc_dir)
-    env["CODEGRAPH_DB_DIR"] = str(db_dir)
-    env["DEFAULT_DATABASE"] = env.get("DEFAULT_DATABASE", "kuzudb")
-    env["KUZUDB_PATH"] = str(db_dir / "kuzudb")
-    env["FALKORDB_PATH"] = str(db_dir / "falkordb")
-    env["FALKORDB_SOCKET_PATH"] = str(db_dir / "falkordb.sock")
-    env["IGNORE_DIRS"] = env.get("IGNORE_DIRS", IGNORE_DIRS_DEFAULT)
     env["UV_CACHE_DIR"] = str(uv_cache)
     env["SEMBLE_CACHE_LOCATION"] = str(semble_cache)
     return env

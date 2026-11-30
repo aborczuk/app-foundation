@@ -2658,3 +2658,58 @@
 {"actor": "andreborczuk", "attempt": 1, "details": "registered from /Users/andreborczuk/app-foundation/specs/064-replace-cgc-codegraph/tasks.md", "event": "task_registered", "feature_id": "064", "task_id": "T009", "timestamp_utc": "2026-11-30T19:36:52.116348Z"}
 {"actor": "andreborczuk", "attempt": 1, "details": "registered from /Users/andreborczuk/app-foundation/specs/064-replace-cgc-codegraph/tasks.md", "event": "task_registered", "feature_id": "064", "task_id": "T010", "timestamp_utc": "2026-11-30T19:36:52.131758Z"}
 {"actor": "andreborczuk", "attempt": 1, "details": "registered from /Users/andreborczuk/app-foundation/specs/064-replace-cgc-codegraph/tasks.md", "event": "task_registered", "feature_id": "064", "task_id": "T011", "timestamp_utc": "2026-11-30T19:36:52.147462Z"}
+{"actor": "andreborczuk", "attempt": 1, "details": "queued by run_20261130T194433Z_064:implement", "event": "task_started", "feature_id": "064", "task_id": "T001", "timestamp_utc": "2026-11-30T19:44:55.230106Z"}
+{"actor": "andreborczuk", "attempt": 1, "details": "closeout path recorded task test evidence", "event": "tests_passed", "feature_id": "064", "task_id": "T001", "timestamp_utc": "2026-11-30T19:48:16.881705Z"}
+{"actor": "andreborczuk", "attempt": 1, "event": "offline_qa_started", "feature_id": "064", "task_id": "T001", "timestamp_utc": "2026-11-30T19:48:16.933124Z"}
+{"actor": "andreborczuk", "attempt": 1, "details": "closeout path recorded offline QA pass", "event": "offline_qa_passed", "feature_id": "064", "qa_run_id": "offline-qa-t001-20261130T194753Z", "task_id": "T001", "timestamp_utc": "2026-11-30T19:48:16.983900Z"}
+{"actor": "andreborczuk", "attempt": 1, "details": "canonical closeout path completed", "event": "task_closed", "feature_id": "064", "task_id": "T001", "timestamp_utc": "2026-11-30T19:48:17.032632Z"}
+{"actor": "andreborczuk", "attempt": 1, "event": "task_started", "feature_id": "064", "task_id": "T002", "timestamp_utc": "2026-11-30T19:48:43.338746Z"}
+{"actor": "andreborczuk", "attempt": 1, "details": "closeout path recorded task test evidence", "event": "tests_passed", "feature_id": "064", "task_id": "T002", "timestamp_utc": "2026-11-30T19:52:53.504892Z"}
+{"actor": "andreborczuk", "attempt": 1, "event": "offline_qa_started", "feature_id": "064", "task_id": "T002", "timestamp_utc": "2026-11-30T19:52:53.555716Z"}
+{"actor": "andreborczuk", "attempt": 1, "details": "closeout path recorded offline QA pass", "event": "offline_qa_passed", "feature_id": "064", "qa_run_id": "offline-qa-t002-20261130T195244Z", "task_id": "T002", "timestamp_utc": "2026-11-30T19:52:53.607972Z"}
+{"actor": "andreborczuk", "attempt": 1, "details": "canonical closeout path completed", "event": "task_closed", "feature_id": "064", "task_id": "T002", "timestamp_utc": "2026-11-30T19:52:53.656845Z"}
+{"actor": "andreborczuk", "attempt": 1, "event": "task_started", "feature_id": "064", "task_id": "T003", "timestamp_utc": "2026-11-30T19:53:05.288139Z"}
+{"actor": "andreborczuk", "attempt": 1, "details": "closeout path recorded task test evidence", "event": "tests_passed", "feature_id": "064", "task_id": "T003", "timestamp_utc": "2026-11-30T19:54:01.111201Z"}
+{"actor": "andreborczuk", "attempt": 1, "event": "offline_qa_started", "feature_id": "064", "task_id": "T003", "timestamp_utc": "2026-11-30T19:54:01.160678Z"}
+{"actor": "andreborczuk", "attempt": 1, "details": "closeout path recorded offline QA pass", "event": "offline_qa_passed", "feature_id": "064", "qa_run_id": "offline-qa-t003-20261130T195353Z", "task_id": "T003", "timestamp_utc": "2026-11-30T19:54:01.210538Z"}
+{"actor": "andreborczuk", "attempt": 1, "details": "canonical closeout path completed", "event": "task_closed", "feature_id": "064", "task_id": "T003", "timestamp_utc": "2026-11-30T19:54:01.258516Z"}
+{"actor": "andreborczuk", "attempt": 1, "event": "task_started", "feature_id": "064", "task_id": "T004", "timestamp_utc": "2026-11-30T19:54:16.930231Z"}
+{"actor": "andreborczuk", "attempt": 1, "details": "closeout path recorded task test evidence", "event": "tests_passed", "feature_id": "064", "task_id": "T004", "timestamp_utc": "2026-11-30T19:56:42.114257Z"}
+{"actor": "andreborczuk", "attempt": 1, "event": "offline_qa_started", "feature_id": "064", "task_id": "T004", "timestamp_utc": "2026-11-30T19:56:42.160736Z"}
+{"actor": "andreborczuk", "attempt": 1, "details": "closeout path recorded offline QA pass", "event": "offline_qa_passed", "feature_id": "064", "qa_run_id": "offline-qa-t004-20261130T195631Z", "task_id": "T004", "timestamp_utc": "2026-11-30T19:56:42.207463Z"}
+{"actor": "andreborczuk", "attempt": 1, "details": "canonical closeout path completed", "event": "task_closed", "feature_id": "064", "task_id": "T004", "timestamp_utc": "2026-11-30T19:56:42.252823Z"}
+{"actor": "andreborczuk", "attempt": 1, "event": "task_started", "feature_id": "064", "task_id": "T005", "timestamp_utc": "2026-11-30T19:56:51.929887Z"}
+{"actor": "andreborczuk", "attempt": 1, "details": "closeout path recorded task test evidence", "event": "tests_passed", "feature_id": "064", "task_id": "T005", "timestamp_utc": "2026-11-30T20:01:55.557690Z"}
+{"actor": "andreborczuk", "attempt": 1, "event": "offline_qa_started", "feature_id": "064", "task_id": "T005", "timestamp_utc": "2026-11-30T20:01:55.608617Z"}
+{"actor": "andreborczuk", "attempt": 1, "details": "closeout path recorded offline QA pass", "event": "offline_qa_passed", "feature_id": "064", "qa_run_id": "offline-qa-t005-20261130T200144Z", "task_id": "T005", "timestamp_utc": "2026-11-30T20:01:55.660329Z"}
+{"actor": "andreborczuk", "attempt": 1, "details": "canonical closeout path completed", "event": "task_closed", "feature_id": "064", "task_id": "T005", "timestamp_utc": "2026-11-30T20:01:55.708915Z"}
+{"actor": "andreborczuk", "attempt": 1, "event": "task_started", "feature_id": "064", "task_id": "T006", "timestamp_utc": "2026-11-30T20:02:05.158661Z"}
+{"actor": "andreborczuk", "attempt": 1, "details": "closeout path recorded task test evidence", "event": "tests_passed", "feature_id": "064", "task_id": "T006", "timestamp_utc": "2026-11-30T20:10:23.260263Z"}
+{"actor": "andreborczuk", "attempt": 1, "event": "offline_qa_started", "feature_id": "064", "task_id": "T006", "timestamp_utc": "2026-11-30T20:10:23.306632Z"}
+{"actor": "andreborczuk", "attempt": 1, "details": "closeout path recorded offline QA pass", "event": "offline_qa_passed", "feature_id": "064", "qa_run_id": "offline-qa-t006-20261130T200853Z", "task_id": "T006", "timestamp_utc": "2026-11-30T20:10:23.353438Z"}
+{"actor": "andreborczuk", "attempt": 1, "details": "canonical closeout path completed", "event": "task_closed", "feature_id": "064", "task_id": "T006", "timestamp_utc": "2026-11-30T20:10:23.398944Z"}
+{"actor": "andreborczuk", "attempt": 1, "event": "task_started", "feature_id": "064", "task_id": "T007", "timestamp_utc": "2026-11-30T20:10:45.726405Z"}
+{"actor": "andreborczuk", "attempt": 1, "details": "closeout path recorded task test evidence", "event": "tests_passed", "feature_id": "064", "task_id": "T007", "timestamp_utc": "2026-11-30T20:16:19.727961Z"}
+{"actor": "andreborczuk", "attempt": 1, "event": "offline_qa_started", "feature_id": "064", "task_id": "T007", "timestamp_utc": "2026-11-30T20:16:19.786191Z"}
+{"actor": "andreborczuk", "attempt": 1, "details": "closeout path recorded offline QA pass", "event": "offline_qa_passed", "feature_id": "064", "qa_run_id": "offline-qa-t007-20261130T201558Z", "task_id": "T007", "timestamp_utc": "2026-11-30T20:16:19.839043Z"}
+{"actor": "andreborczuk", "attempt": 1, "details": "canonical closeout path completed", "event": "task_closed", "feature_id": "064", "task_id": "T007", "timestamp_utc": "2026-11-30T20:16:19.891302Z"}
+{"actor": "andreborczuk", "attempt": 1, "event": "task_started", "feature_id": "064", "task_id": "T008", "timestamp_utc": "2026-11-30T20:16:36.503405Z"}
+{"actor": "andreborczuk", "attempt": 1, "details": "closeout path recorded task test evidence", "event": "tests_passed", "feature_id": "064", "task_id": "T008", "timestamp_utc": "2026-11-30T22:38:07.098491Z"}
+{"actor": "andreborczuk", "attempt": 1, "event": "offline_qa_started", "feature_id": "064", "task_id": "T008", "timestamp_utc": "2026-11-30T22:38:07.150634Z"}
+{"actor": "andreborczuk", "attempt": 1, "details": "closeout path recorded offline QA pass", "event": "offline_qa_passed", "feature_id": "064", "qa_run_id": "offline-qa-t008-20261130T223607Z", "task_id": "T008", "timestamp_utc": "2026-11-30T22:38:07.215379Z"}
+{"actor": "andreborczuk", "attempt": 1, "details": "canonical closeout path completed", "event": "task_closed", "feature_id": "064", "task_id": "T008", "timestamp_utc": "2026-11-30T22:38:07.264729Z"}
+{"actor": "andreborczuk", "attempt": 1, "event": "task_started", "feature_id": "064", "task_id": "T009", "timestamp_utc": "2026-11-30T22:38:34.380442Z"}
+{"actor": "andreborczuk", "attempt": 1, "details": "closeout path recorded task test evidence", "event": "tests_passed", "feature_id": "064", "task_id": "T009", "timestamp_utc": "2026-11-30T22:44:25.330520Z"}
+{"actor": "andreborczuk", "attempt": 1, "event": "offline_qa_started", "feature_id": "064", "task_id": "T009", "timestamp_utc": "2026-11-30T22:44:25.382502Z"}
+{"actor": "andreborczuk", "attempt": 1, "details": "closeout path recorded offline QA pass", "event": "offline_qa_passed", "feature_id": "064", "qa_run_id": "offline-qa-t009-20261130T224344Z", "task_id": "T009", "timestamp_utc": "2026-11-30T22:44:25.433204Z"}
+{"actor": "andreborczuk", "attempt": 1, "details": "canonical closeout path completed", "event": "task_closed", "feature_id": "064", "task_id": "T009", "timestamp_utc": "2026-11-30T22:44:25.480791Z"}
+{"actor": "andreborczuk", "attempt": 1, "event": "task_started", "feature_id": "064", "task_id": "T010", "timestamp_utc": "2026-11-30T22:45:42.301826Z"}
+{"actor": "andreborczuk", "attempt": 1, "details": "closeout path recorded task test evidence", "event": "tests_passed", "feature_id": "064", "task_id": "T010", "timestamp_utc": "2026-11-30T22:49:13.203644Z"}
+{"actor": "andreborczuk", "attempt": 1, "event": "offline_qa_started", "feature_id": "064", "task_id": "T010", "timestamp_utc": "2026-11-30T22:49:13.253860Z"}
+{"actor": "andreborczuk", "attempt": 1, "details": "closeout path recorded offline QA pass", "event": "offline_qa_passed", "feature_id": "064", "qa_run_id": "offline-qa-t010-20261130T224859Z", "task_id": "T010", "timestamp_utc": "2026-11-30T22:49:13.304172Z"}
+{"actor": "andreborczuk", "attempt": 1, "details": "canonical closeout path completed", "event": "task_closed", "feature_id": "064", "task_id": "T010", "timestamp_utc": "2026-11-30T22:49:13.352353Z"}
+{"actor": "andreborczuk", "attempt": 1, "event": "task_started", "feature_id": "064", "task_id": "T011", "timestamp_utc": "2026-11-30T22:49:29.798650Z"}
+{"actor": "andreborczuk", "attempt": 1, "details": "closeout path recorded task test evidence", "event": "tests_passed", "feature_id": "064", "task_id": "T011", "timestamp_utc": "2026-11-30T22:51:45.386410Z"}
+{"actor": "andreborczuk", "attempt": 1, "event": "offline_qa_started", "feature_id": "064", "task_id": "T011", "timestamp_utc": "2026-11-30T22:51:45.437569Z"}
+{"actor": "andreborczuk", "attempt": 1, "details": "closeout path recorded offline QA pass", "event": "offline_qa_passed", "feature_id": "064", "qa_run_id": "offline-qa-t011-20261130T225128Z", "task_id": "T011", "timestamp_utc": "2026-11-30T22:51:45.490438Z"}
+{"actor": "andreborczuk", "attempt": 1, "details": "canonical closeout path completed", "event": "task_closed", "feature_id": "064", "task_id": "T011", "timestamp_utc": "2026-11-30T22:51:45.538513Z"}

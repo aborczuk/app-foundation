@@ -1,0 +1,7 @@
+{
+  "name": "app-foundation",
+  "private": true,
+  "devDependencies": {
+    "@colbymchenry/codegraph": "1.6.6"
+  }
+}

@@ -11,7 +11,7 @@ Run a Harbor task with the same verifier and starting image under multiple Codex
 | Benchmark operator | The installed `benchmark-run` command calls `benchmark_execution.cli.main` to load the catalog, run the tasks, save one bundle per task, and optionally export those bundles. |
 | Trial coordinator | `benchmark_execution.runner.run_batch` limits concurrency to the profile setting. `_resolve_harbor` checks the CLI version and `_launch_attempt` owns a local Harbor subprocess, its output directory, the outer deadline and W3C trace propagation. `harbor_adapter.build_harbor_config` binds task paths, agent options and the Docker environment. |
 | Docker and Harbor | Harbor 0.27.0 uses Docker for isolation. `BaseInstalledAgent.setup` honors `skip_install` and still calls `Codex.configure` for each trial. `Codex.run` executes the CLI, and Harbor captures the agent artifacts and runs the verifier. |
-| Codex and MCP | Each container has its own Codex session. Profile MCP servers use stdio, with `semble --content all`, `cgc mcp start` and `python -m mcp_codebase` in the example foundation profile. The image supplies the server executables and dependencies. |
+| Codex and MCP | Each container has its own Codex session. Profile MCP servers use stdio, with `semble --content all`, `codegraph serve --mcp` and `python -m mcp_codebase` in the example foundation profile. The image supplies the server executables and dependencies. |
 | Collection and export | `benchmark_execution.results.collect_result` reads Harbor and Codex artifacts. `benchmark_execution.runner.export_persisted_attempt` runs a separate bounded Python process whose `benchmark_execution.langfuse_export.export_result` submits the OpenTelemetry trace and associated scores over HTTP. |
 
 The example catalog selects `openai/gpt-6.2-sol` with medium reasoning and pins the container CLI to Codex 0.171.0. Change the model and reasoning in the catalog. The hosted model provider controls inference device and numerical precision. Local MCP processes use their own backend settings in the image. The Docker host must support the selected image architecture.
@@ -35,7 +35,7 @@ Docker layers may be cached on the host. Every task starts a new Harbor job, con
 
 ### Pinned Codex toolchain
 
-Extend a GNU/Linux task image with [benchmark-codex.Dockerfile](../config/benchmark-codex.Dockerfile). The toolchain stage pins Codex 0.171.0, Node 22.22.0 with its bundled npm, and Debian's ripgrep package. The task base supplies its system libraries and task dependencies. The build checks that the copied tools work in the final image.
+Extend a GNU/Linux task image with [benchmark-codex.Dockerfile](../config/benchmark-codex.Dockerfile). The toolchain stage pins Codex 0.171.0, CodeGraph 1.6.6, Node 22.22.0 with its bundled npm, and Debian's ripgrep package. The task base supplies its system libraries and task dependencies. The build checks that the copied tools work in the final image.
 
 ```sh
 docker build --file config/benchmark-codex.Dockerfile \
@@ -47,7 +47,7 @@ Set `environment.docker_image` in the task's `task.toml` to the resulting image.
 
 ### Foundation runtime in the task image
 
-Set `runtime_root` in the catalog to the Linux path of the prepared foundation checkout. The example uses `.`, meaning the task image's working directory. MCP server arguments can refer to this setting as `{runtime_root}`. Keep profile source paths, such as `codex_hooks_path`, relative to the host catalog.
+Set `runtime_root` in the catalog to the Linux path of the prepared foundation checkout. The example uses `.`, meaning the task image's working directory. Semble and the LSP use `{runtime_root}` to find their executables. CodeGraph uses the preinstalled binary and starts `codegraph serve --mcp` against the task's working directory with telemetry disabled. Initialize that checkout with `codegraph init --yes --local-only .` in the prepared task environment when the task needs graph evidence. The server's watcher and checkout-local index handle subsequent edits. Keep profile source paths, such as `codex_hooks_path`, relative to the host catalog.
 
 Build the task image with `uv` on its PATH. Put a clean foundation checkout into the image at `runtime_root` and run `uv sync --locked --extra benchmark` there during the build. Include the checkout's `.codex/hooks/`, `scripts/`, and their tracked imports and supporting files. The image should build its own Linux environment. For tasks that exercise Speckit or repository edit governance, use that checkout as the task's working directory and retain its Git metadata and starting branch. For tasks with a separate application working directory, use an absolute `runtime_root` and exercise foundation scripts explicitly by path. Checkout-scoped guards track the repo containing the scripts.
 
@@ -55,7 +55,7 @@ The example's `codex-runtime` component supplies the Codex compaction threshold 
 
 ## Run and compare profiles
 
-Set `TASK_DIR` to the absolute path of the Harbor task. Compare `baseline` with `foundation` to measure the full foundation configuration, including the Semble, CodeGraphContext, and codebase LSP MCP servers. Select `hooks-and-limits` only to isolate the Codex hooks and token settings. That profile omits all MCP servers. After installation, `benchmark-run` can be called from any directory with paths to your own catalog, tasks, and output directory.
+Set `TASK_DIR` to the absolute path of the Harbor task. Compare `baseline` with `foundation` to measure the full foundation configuration, including the Semble, CodeGraph, and codebase LSP MCP servers. Select `hooks-and-limits` only to isolate the Codex hooks and token settings. That profile omits all MCP servers. After installation, `benchmark-run` can be called from any directory with paths to your own catalog, tasks, and output directory.
 
 ```sh
 uv run --no-sync benchmark-run \

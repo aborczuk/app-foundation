@@ -22,7 +22,6 @@ from scripts import hook_edit_paths  # noqa: E402
 
 GUARD_SCRIPTS = (
     "hook_enforce_code_reads.py",
-    "hook_enforce_refresh_guard.py",
     "hook_enforce_pyright_guard.py",
     "hook_enforce_ruff_guard.py",
     "hook_enforce_git_diff_guard.py",

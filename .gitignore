@@ -19,6 +19,9 @@ logs/
 # Semble-managed semantic cache
 .codegraphcontext/semble-cache/
 
+# Native CodeGraph checkout index
+/.codegraph/
+
 # Universal local/editor artifacts
 .DS_Store
 Thumbs.db
@@ -28,6 +31,7 @@ Thumbs.db
 .idea/
 
 # Frontend build artifacts
+/node_modules/
 frontend/node_modules/
 frontend/dist/
 
