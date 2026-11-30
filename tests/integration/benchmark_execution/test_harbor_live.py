@@ -6,6 +6,7 @@ import os
 import shutil
 import subprocess
 import sys
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -68,7 +69,7 @@ def test_live_docker_verifier_and_timeout(tmp_path: Path) -> None:
 
 
 def test_live_codex_profile_variants(tmp_path: Path) -> None:
-    """Run the same user-provided Harbor tasks through the three primary profiles."""
+    """Compare live trial settings and verifier evidence across three profiles."""
     selected = os.getenv("HARBOR_LIVE_TASKS")
     if not selected:
         pytest.skip("set HARBOR_LIVE_TASKS to user-provided Harbor task directories")
@@ -81,7 +82,13 @@ def test_live_codex_profile_variants(tmp_path: Path) -> None:
     output = tmp_path / "runs"
     task_arguments = [flag for path in tasks for flag in ("--task", str(path))]
     traces = set()
-    for profile in ("baseline", "foundation", "foundation-minus-semble"):
+    expected_servers = {
+        "baseline": set(),
+        "foundation": {"semble", "codegraph", "codebase-lsp"},
+        "foundation-minus-semble": {"codegraph", "codebase-lsp"},
+    }
+    controls = {}
+    for profile, expected in expected_servers.items():
         completed = subprocess.run([
             sys.executable, str(root / "scripts" / "benchmark_run.py"),
             "--config", catalog, "--profile", profile, "--output-dir", str(output), "--run-id", "live-codex",
@@ -93,6 +100,27 @@ def test_live_codex_profile_variants(tmp_path: Path) -> None:
         for task in tasks:
             attempt = directory / task.name
             result = BenchmarkResult.model_validate_json((attempt / "result.json").read_bytes())
-            assert result.verifier_result.status in {"passed", "failed"}, f"see {attempt / 'harbor.log'}"
+            trial_paths = list((attempt / "harbor" / "trial").glob("*/result.json"))
+            assert len(trial_paths) == 1, f"see {attempt / 'harbor.log'}"
+            trial_path = trial_paths[0]
+            evidence = json.loads(trial_path.read_text(), parse_float=Decimal)
+            config = json.loads(trial_path.with_name("config.json").read_text())
+            agent = config["agent"]
+            assert evidence["agent_execution"]["finished_at"]
+            assert evidence["agent_info"]["name"] == "codex"
+            assert Path(evidence["task_id"]["path"]).resolve() == task
+            assert {server["name"] for server in agent["mcp_servers"]} == expected
+            settings = (
+                agent["model_name"],
+                agent["kwargs"]["reasoning_effort"],
+                agent["override_timeout_sec"],
+                config["verifier"],
+            )
+            assert settings == controls.setdefault(task, settings)
+            assert result.configuration_id == profile and result.task_id == task.name
+            rewards = (evidence.get("verifier_result") or {}).get("rewards")
+            assert rewards and rewards["reward"] in {0, 1}, f"see {trial_path}"
+            assert result.verifier_result.rewards == rewards
+            assert result.verifier_result.status == ("passed" if rewards["reward"] == 1 else "failed")
             assert result.trace_id not in traces
             traces.add(result.trace_id)

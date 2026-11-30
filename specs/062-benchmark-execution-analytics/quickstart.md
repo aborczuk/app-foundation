@@ -32,6 +32,10 @@
 <!-- speckit_implement_docs:entry_id=T007:runbook -->
 - Install the benchmark extra and Harbor 0.27.0, then run `uv run --no-sync python scripts/benchmark_run.py --config config/benchmark_profiles.example.yaml --profile baseline --task /path/to/task --output-dir /path/to/runs`. Repeat with the same task under the selected profile. The MCP examples expect the foundation runtime at /opt/app-foundation in the task image.
 
+
+<!-- speckit_implement_docs:entry_id=T008:runbook -->
+- Set HARBOR_LIVE_TASKS to one or more local Harbor task directories with an independently graded binary reward, and RUN_HARBOR_DOCKER=1 for Docker isolation, failure and timeout checks. Run the live Harbor integration test through pytest_guard with authorized Codex credentials. Use the same starting image, task and verifier for all three profiles, and inspect Harbor trial configs and Codex events for the component difference.
+
 ## Decision Log
 
 <!-- speckit_implement_docs:entry_id=T001:decision_log -->
@@ -54,3 +58,6 @@
 
 <!-- speckit_implement_docs:entry_id=T007:decision_log -->
 - Run summaries print aggregate outcomes and the bundle directory. Each local bundle receives an SDK-assigned trace ID. The example variants were accepted by Harbor print-config. Full container execution and trace propagation have separate gates. QA offline-qa-t007-20261130T012131Z.
+
+<!-- speckit_implement_docs:entry_id=T008:decision_log -->
+- The same price calculator task passed under baseline, foundation and foundation-minus-semble using live gpt-6.2-sol. The full profile completed a native Semble search and the ablation retained CodeGraph and LSP. Both live checks passed in 246.75 seconds, including overlapping verifier trials and a five-second timeout. Harbor reported 424,901 input tokens including 362,624 cached and 1,563 output tokens across three samples. Codex setup took 43–47 seconds per trial, compared with 21–32 seconds for model execution. Docker BuildKit stalled on base-image metadata and the local cached-image build succeeded. QA offline-qa-t008-20261130T020844Z.

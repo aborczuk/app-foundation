@@ -25,7 +25,7 @@
 - [X] T005 [US1] Implement bounded batch orchestration and task-scoped paths with cancellation and timeout handling in `src/benchmark_execution/runner.py` and `tests/benchmark_execution/test_runner.py` (PL-02; depends on T004).
 - [X] T006 [US1] Collect authoritative Harbor verifier outcomes and persist atomic per-task bundles for success, failure and timeout in `src/benchmark_execution/results.py` and `tests/benchmark_execution/test_results.py` (PL-03; depends on T002 and T005).
 - [X] T007 [US1] Provide configuration-driven invocation and reproducible profile examples in `scripts/benchmark_run.py` and `config/benchmark_profiles.example.yaml` (PL-02; depends on T003-T006).
-- [ ] T008 [US1] Verify a user-provided Harbor task with a live model in Docker across baseline, foundation and a configuration-only ablation, plus parallel isolation, failure and timeout handling in `tests/integration/benchmark_execution/test_harbor_live.py` (PL-07; depends on T007).
+- [X] T008 [US1] Verify a user-provided Harbor task with a live model in Docker across baseline, foundation and a configuration-only ablation, plus parallel isolation, failure and timeout handling in `tests/integration/benchmark_execution/test_harbor_live.py` (PL-07; depends on T007).
 
 ## Phase 3: User Story 2 - Correlated Execution Instrumentation (Priority: P2)
 
