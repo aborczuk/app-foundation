@@ -10,6 +10,7 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
+import yaml
 
 from benchmark_execution.models import BenchmarkResult, TaskRunIdentity
 from benchmark_execution.results import collect_result, write_result
@@ -130,3 +131,57 @@ def test_live_codex_profile_variants(tmp_path: Path) -> None:
             assert result.verifier_result.status == ("passed" if rewards["reward"] == 1 else "failed")
             assert result.trace_id not in traces
             traces.add(result.trace_id)
+
+
+def test_live_codex_runtime_configuration(tmp_path: Path) -> None:
+    """Verify installed Codex runs a hook from a separate image path with both limits loaded."""
+    base_image = os.getenv("HARBOR_LIVE_RUNTIME_IMAGE")
+    if not base_image:
+        pytest.skip("set HARBOR_LIVE_RUNTIME_IMAGE to a Docker image with uv, Python, and curl")
+    task = _docker_task(tmp_path, "codex-runtime", 0)
+    (task / "task.toml").write_text('schema_version = "1.0"\n[verifier]\ntimeout_sec = 10\n')
+    (task / "instruction.md").write_text("Reply with OK. No edits or commands are needed.\n")
+    runtime = task / "environment" / "runtime"
+    runtime.mkdir()
+    (runtime / "pyproject.toml").write_text('[project]\nname = "hook-probe"\nversion = "0.0.1"\n')
+    (runtime / "probe.py").write_text(
+        "import json, os, tomllib\nfrom pathlib import Path\n"
+        "config = tomllib.loads((Path(os.environ['CODEX_HOME']) / 'config.toml').read_text())\n"
+        "keys = ('model_auto_compact_token_limit', 'tool_output_token_limit')\n"
+        "evidence = [str(Path(__file__).parent), *(config[key] for key in keys)]\n"
+        "Path('/logs/agent/runtime-probe.json').write_text(json.dumps(evidence))\n"
+    )
+    (task / "environment" / "Dockerfile").write_text(
+        f'FROM {base_image}\nCOPY runtime/ /opt/benchmark-runtime/\nWORKDIR /app\n'
+    )
+    (task / "tests" / "test.sh").write_text(
+        "#!/usr/bin/env python3\nimport json\nfrom pathlib import Path\n"
+        "probe = Path('/logs/agent/runtime-probe.json')\n"
+        "ok = probe.is_file() and json.loads(probe.read_text()) == ['/opt/benchmark-runtime', 120000, 4000]\n"
+        "Path('/logs/verifier/reward.txt').write_text('1' if ok else '0')\n"
+    )
+    (runtime / "hooks.json").write_text(json.dumps({
+        "hooks": {"SessionStart": [{"matcher": "startup", "hooks": [{"type": "command", "command": "python3 probe.py"}]}]},
+    }))
+    (runtime / "config.toml").write_text("model_auto_compact_token_limit = 120000\ntool_output_token_limit = 4000\n")
+    catalog = tmp_path / "profiles.yaml"
+    catalog.write_text(yaml.safe_dump({
+        "runtime_root": "/opt/benchmark-runtime",
+        "components": {"runtime": {
+            "codex_config_path": str(runtime / "config.toml"),
+            "codex_hooks_path": str(runtime / "hooks.json"),
+        }},
+        "profiles": [{
+            "configuration_id": "foundation", "mode": "foundation", "components": ["runtime"],
+            "model": "openai/gpt-6.2-sol", "reasoning_effort": "medium", "timeout_seconds": 90,
+        }],
+    }))
+    output = tmp_path / "runs"
+    completed = subprocess.run([
+        sys.executable, "-m", "benchmark_execution.cli", "--config", str(catalog), "--profile", "foundation",
+        "--task", str(task), "--output-dir", str(output), "--run-id", "runtime-smoke", "--wall-timeout", "300",
+    ], cwd=tmp_path, capture_output=True, text=True, check=False, timeout=330)
+    attempt = output / "runtime-smoke" / "foundation" / task.name
+    assert completed.returncode == 0, f"{completed.stderr}\nSee {attempt / 'harbor.log'}"
+    result = BenchmarkResult.model_validate_json((attempt / "result.json").read_bytes())
+    assert result.verifier_result.rewards == {"reward": 1}

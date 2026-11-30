@@ -1,7 +1,10 @@
 """Map the benchmark catalog to the pinned Harbor CLI's job configuration."""
 
+import json
+import shlex
+import tomllib
 from collections.abc import Sequence
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 from pydantic import TypeAdapter
@@ -12,6 +15,7 @@ from benchmark_execution.models import PathIdentifier
 HARBOR_VERSION = "0.27.0"
 CODEX_VERSION = "0.171.0"
 _PATH_IDENTIFIER = TypeAdapter(PathIdentifier)
+_CODEX_SETTINGS = ("model_auto_compact_token_limit", "tool_output_token_limit", "compact_prompt")
 
 
 def _resolve_tasks(task_paths: Sequence[Path]) -> list[dict[str, str]]:
@@ -32,6 +36,27 @@ def _resolve_tasks(task_paths: Sequence[Path]) -> list[dict[str, str]]:
     return tasks
 
 
+def _load_hooks(path: Path, runtime_root: PurePosixPath) -> dict[str, Any]:
+    """Rebase trusted Python hook scripts from a project configuration onto the image runtime."""
+    hooks = json.loads(path.read_text(encoding="utf-8"))["hooks"]
+    source_root = path.parent if path.parent.name != ".codex" else path.parent.parent
+    for groups in hooks.values():
+        for group in groups:
+            for hook in group["hooks"]:
+                command = shlex.split(hook.get("command", ""))
+                if hook.get("type") != "command" or len(command) < 2 or command[0] not in {"python", "python3"}:
+                    raise ValueError(f"Benchmark hooks must invoke a Python script in {path}")
+                script = PurePosixPath(command[1])
+                if script.suffix != ".py" or ".." in script.parts:
+                    raise ValueError(f"Invalid benchmark hook script {script} in {path}")
+                candidates = (PurePosixPath(*script.parts[i:]) for i in range(1, len(script.parts))) if script.is_absolute() else (script,)
+                relative = next((candidate for candidate in candidates if (source_root / candidate).is_file()), None)
+                if relative is None:
+                    raise ValueError(f"Benchmark hook script {script.name} not found under {source_root}")
+                hook["command"] = shlex.join(["uv", "run", "--project", str(runtime_root), "--no-sync", "python", str(runtime_root / relative), *command[2:]])
+    return hooks
+
+
 def build_harbor_config(
     catalog: ProfileCatalog,
     profile_id: str,
@@ -47,6 +72,8 @@ def build_harbor_config(
     instructions: list[str] = []
     skills: list[str] = []
     servers: dict[str, dict[str, Any]] = {}
+    codex_config: dict[str, Any] = {}
+    agent_options: dict[str, Any] = {"version": CODEX_VERSION, "reasoning_effort": profile.reasoning_effort}
     for component_id in profile.components:
         component = catalog.components[component_id]
         for path in component.instruction_paths:
@@ -62,7 +89,26 @@ def build_harbor_config(
         for server in component.mcp_servers:
             if server.name in servers:
                 raise ValueError(f"Duplicate benchmark MCP server name: {server.name}")
-            servers[server.name] = {"transport": "stdio", **server.model_dump(mode="json")}
+            args = [arg.replace("{runtime_root}", str(catalog.runtime_root)) for arg in server.args]
+            servers[server.name] = {"transport": "stdio", "name": server.name, "command": server.command, "args": args}
+        if component.codex_config_path is not None:
+            path = profile_directory / component.codex_config_path
+            with path.open("rb") as config_file:
+                source = tomllib.load(config_file)
+            for setting in _CODEX_SETTINGS:
+                if setting in source:
+                    if setting in codex_config:
+                        raise ValueError(f"Duplicate benchmark Codex setting: {setting}")
+                    codex_config[setting] = source[setting]
+        if component.codex_hooks_path is not None:
+            if "hooks" in codex_config:
+                raise ValueError("Select one benchmark Codex hooks file per profile")
+            codex_config["hooks"] = _load_hooks((profile_directory / component.codex_hooks_path).resolve(), catalog.runtime_root)
+            codex_config["features"] = {"hooks": True}
+            agent_options["dangerously_bypass_hook_trust"] = True
+
+    if codex_config:
+        agent_options["config"] = codex_config
 
     job: dict[str, Any] = {
         "job_name": _PATH_IDENTIFIER.validate_python(job_name),
@@ -75,7 +121,7 @@ def build_harbor_config(
             "name": "codex",
             "model_name": profile.model,
             "override_timeout_sec": profile.timeout_seconds,
-            "kwargs": {"version": CODEX_VERSION, "reasoning_effort": profile.reasoning_effort},
+            "kwargs": agent_options,
             "skills": skills,
             "mcp_servers": list(servers.values()),
         }],

@@ -20,6 +20,9 @@ dependencies = [
     "semble[mcp]>=0.5.0",
 ]
 
+[project.scripts]
+benchmark-run = "benchmark_execution.cli:main"
+
 [project.optional-dependencies]
 benchmark = [
     # Keep the exporter compatible with CodeGraphContext's protobuf 3.20 pin.

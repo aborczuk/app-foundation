@@ -14,7 +14,7 @@
 
 
 <!-- speckit_implement_docs:entry_id=T003:runbook -->
-- Profiles select named instruction, skill and stdio MCP components. Keep credentials in the runtime environment and use a foundation profile as the base for ablations and experiments.
+- Profiles select named instructions, skills, stdio MCP servers, and Codex runtime components. Keep credentials in the runtime environment and use a foundation profile as the base for ablations and experiments.
 
 
 <!-- speckit_implement_docs:entry_id=T004:runbook -->
@@ -30,7 +30,7 @@
 
 
 <!-- speckit_implement_docs:entry_id=T007:runbook -->
-- Install the benchmark extra and Harbor 0.27.0, then run `uv run --no-sync python scripts/benchmark_run.py --config config/benchmark_profiles.example.yaml --profile baseline --task /path/to/task --output-dir /path/to/runs`. Repeat with the same task under the selected profile. The MCP examples expect the foundation runtime at /opt/app-foundation in the task image.
+- Install the benchmark extra and Harbor 0.27.0, then run `uv run --no-sync benchmark-run --config config/benchmark_profiles.example.yaml --profile baseline --task /path/to/task --output-dir /path/to/runs`. Repeat with the same task under the selected profile. Set the catalog's `runtime_root` to the task image's prepared foundation checkout. See [Foundation runtime in the task image](../../docs/benchmark-execution.md#foundation-runtime-in-the-task-image).
 
 
 <!-- speckit_implement_docs:entry_id=T008:runbook -->

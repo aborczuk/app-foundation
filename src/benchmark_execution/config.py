@@ -1,6 +1,6 @@
 """Load benchmark settings and compare component selections across profiles."""
 
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Annotated, Literal, Self
 
 import yaml
@@ -20,11 +20,13 @@ class StdioMCPServer(BenchmarkModel):
 
 
 class BenchmarkComponent(BenchmarkModel):
-    """Select instructions, skills, and MCP tools to supply to the agent."""
+    """Select instructions, skills, MCP tools, and Codex runtime settings."""
 
     instruction_paths: tuple[Path, ...] = ()
     skills: tuple[Path, ...] = ()
     mcp_servers: tuple[StdioMCPServer, ...] = ()
+    codex_config_path: Path | None = None
+    codex_hooks_path: Path | None = None
 
 
 class BenchmarkProfile(BenchmarkConfiguration):
@@ -56,6 +58,7 @@ class ProfileCatalog(BenchmarkModel):
     model_config = ConfigDict(hide_input_in_errors=True)
 
     schema_version: Literal[1] = 1
+    runtime_root: PurePosixPath = PurePosixPath(".")
     components: dict[PathIdentifier, BenchmarkComponent] = Field(default_factory=dict)
     profiles: Annotated[tuple[BenchmarkProfile, ...], Field(min_length=1)]
 
