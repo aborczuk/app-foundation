@@ -55,7 +55,7 @@ The example's `codex-runtime` component supplies the Codex compaction threshold 
 
 ## Run and compare profiles
 
-Set `TASK_DIR` to the absolute path of the Harbor task. Use `baseline` and `hooks-and-limits` to measure the Codex hooks and token settings together, or select `foundation` for the full set of components. After installation, `benchmark-run` can be called from any directory with paths to your own catalog, tasks, and output directory.
+Set `TASK_DIR` to the absolute path of the Harbor task. Compare `baseline` with `foundation` to measure the full foundation configuration, including the Semble, CodeGraphContext, and codebase LSP MCP servers. Select `hooks-and-limits` only to isolate the Codex hooks and token settings. That profile omits all MCP servers. After installation, `benchmark-run` can be called from any directory with paths to your own catalog, tasks, and output directory.
 
 ```sh
 uv run --no-sync benchmark-run \
@@ -63,7 +63,7 @@ uv run --no-sync benchmark-run \
   --task "$TASK_DIR" --output-dir ./benchmark-runs --run-id invoice-001
 
 uv run --no-sync benchmark-run \
-  --config config/benchmark_profiles.example.yaml --profile hooks-and-limits \
+  --config config/benchmark_profiles.example.yaml --profile foundation \
   --task "$TASK_DIR" --output-dir ./benchmark-runs --run-id invoice-001
 ```
 

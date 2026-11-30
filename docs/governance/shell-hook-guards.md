@@ -90,6 +90,8 @@ The guard's redirect guidance should point agents to the accepted discovery orde
 3. `scripts/read_code.py window` or `context` for bounded exact inspection.
 4. CodeGraph analysis for callers, callees, dependencies, hierarchy, and blast radius.
 
+When a denied shell read names a file, the guard gives a bounded read command for that file. The search and read commands use `uv run --project` with the checkout containing the hook scripts. Semble searches the caller's working directory and the bounded reader receives the absolute target file. This also works when Harbor runs Codex in a separate application checkout.
+
 Accepted read paths are:
 
 - `read_code_context`

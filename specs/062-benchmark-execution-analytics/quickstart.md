@@ -30,7 +30,7 @@
 
 
 <!-- speckit_implement_docs:entry_id=T007:runbook -->
-- Install the benchmark extra and Harbor 0.27.0. Build one [pinned task image](../../docs/benchmark-execution.md#pinned-codex-toolchain) for both profiles. The example catalog sets `preinstalled_agent: true` to skip installation in every trial. Run `uv run --no-sync benchmark-run --config config/benchmark_profiles.example.yaml --profile baseline --task /path/to/task --output-dir /path/to/runs`. Repeat with `--profile hooks-and-limits` to isolate the Codex settings and hooks. Set the catalog's `runtime_root` to the prepared foundation checkout in the image. See [Foundation runtime in the task image](../../docs/benchmark-execution.md#foundation-runtime-in-the-task-image).
+- Install the benchmark extra and Harbor 0.27.0. Build one [pinned task image](../../docs/benchmark-execution.md#pinned-codex-toolchain) for both profiles. The example catalog sets `preinstalled_agent: true` to skip installation in every trial. Run `uv run --no-sync benchmark-run --config config/benchmark_profiles.example.yaml --profile baseline --task /path/to/task --output-dir /path/to/runs --run-id invoice-001`. Repeat with `--profile foundation` and the same run ID to include MCP servers, hooks, and the rest of the foundation configuration. Use `hooks-and-limits` for a comparison without MCP servers. Set the catalog's `runtime_root` to the prepared foundation checkout in the image. See [Foundation runtime in the task image](../../docs/benchmark-execution.md#foundation-runtime-in-the-task-image).
 
 
 <!-- speckit_implement_docs:entry_id=T008:runbook -->

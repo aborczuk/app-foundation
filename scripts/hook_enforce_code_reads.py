@@ -52,9 +52,16 @@ TEXT_EXTENSIONS = {
 }
 
 MAX_HELPER_LINES = int(os.environ.get("SPECKIT_READ_CODE_MAX_LINES", "40") or "40")
+SCRIPT_DIR = Path(__file__).resolve().parent
+
+
+def _foundation_run() -> str:
+    """Select the installed foundation dependencies while retaining the caller's working directory."""
+    return f"uv run --project {shlex.quote(str(SCRIPT_DIR.parent))} --no-sync"
 
 
 def _emit_deny(reason: str) -> None:
+    """Emit a PreToolUse denial with guidance for the blocked command."""
     print(
         json.dumps(
             {
@@ -127,6 +134,7 @@ def _extract_find_policy(command: str) -> tuple[bool, bool] | None:
 
 
 def _extract_candidate_paths(command: str) -> list[str]:
+    """Find file-like substrings for the read guard to check against disk."""
     pattern = re.compile(r"([A-Za-z0-9_./-]+\.[A-Za-z0-9_]+)")
     return [m.group(1) for m in pattern.finditer(command)]
 
@@ -260,13 +268,14 @@ def _uses_legacy_symbol_dump(tokens: list[str]) -> bool:
 
 
 def main() -> int:
-    """Evaluate command payload and enforce helper-only code/doc reads."""
+    """Enforce helper-only reads and give the caller a command for its actual target."""
     try:
         payload = json.load(sys.stdin)
     except Exception:
         return 0
 
-    command = payload.get("tool_input", {}).get("command", "").strip()
+    tool_input = payload.get("tool_input", {})
+    command = tool_input.get("command", "").strip()
     if not command:
         return 0
 
@@ -286,11 +295,13 @@ def main() -> int:
     if find_policy is not None:
         broad_root, code_doc_target = find_policy
         if broad_root and code_doc_target:
+            run = _foundation_run()
+            markdown = shlex.quote(str(SCRIPT_DIR / "read_markdown.py"))
             _emit_deny(
                 "Broad root-level file scans are denied (for example `find . -name '*.py'`). "
-                "Use Semble first (`uv run --no-sync semble search <query> . -k 5 --max-snippet-lines 10`) "
+                f"Use Semble first (`{run} semble search <query> . -k 5 --max-snippet-lines 10`) "
                 "for file/line anchors, "
-                "`uv run python scripts/read_markdown.py --headings <file>` for markdown reads, "
+                f"`{run} python {markdown} --headings <absolute-file>` for markdown reads, "
                 "or scope inventory to explicit directories (for example `find src tests -name '*.py'`)."
             )
             return 0
@@ -322,17 +333,18 @@ def main() -> int:
     if not any(token in command for token in risky_read_tokens):
         return 0
 
+    workdir = Path(tool_input.get("workdir") or payload.get("cwd") or Path.cwd()).absolute()
     for candidate in _extract_candidate_paths(command):
-        if _is_repo_code_doc_file(candidate):
+        target = workdir / candidate
+        if _is_repo_code_doc_file(str(target)):
+            run = _foundation_run()
+            reader = shlex.quote(str(SCRIPT_DIR / "read_code.py"))
+            bounded = f"{run} python {reader} window {shlex.quote(str(target))} 1 {MAX_HELPER_LINES}"
             _emit_deny(
-                "Code/doc-file reads must use:\n"
-                "  uv run --no-sync semble search <query> . -k 5 --max-snippet-lines 10\n"
-                "  uv run --no-sync semble find-related <file> <line> . -k 5 --max-snippet-lines 10\n"
-                "  uv run python scripts/read_code.py context <query>\n"
-                "  uv run python scripts/read_code.py window <file> <start_line> <end_line>\n"
-                "  uv run python scripts/read_markdown.py --headings <file>\n"
-                "  uv run python scripts/read_markdown.py <file> \"<heading>\"\n"
-                "Direct shell reads are denied."
+                f"Direct shell reads are denied. Read the file with `{bounded}`. "
+                "For discovery use "
+                f"`{run} semble search <query> . -k 5 --max-snippet-lines 10` or "
+                f"`{run} semble find-related <file> <line> . -k 5 --max-snippet-lines 10`."
             )
             return 0
 

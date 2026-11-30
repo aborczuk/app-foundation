@@ -71,8 +71,8 @@ def test_read_code_window_limit_denies_actual_span_over_limit() -> None:
     assert "over 80 are denied" in decision["permissionDecisionReason"]
 
 
-def test_direct_code_file_read_guidance_points_to_semble_first() -> None:
-    """Direct file reads should point agents to Semble before bounded local windows."""
+def test_direct_code_file_read_guidance_points_to_bounded_reader_and_semble() -> None:
+    """Offer a bounded command for a known file and retain Semble for discovery."""
     read_token = "ca" + "t"
     stdout = _run_hook(f"{read_token} scripts/read_code.py")
 
@@ -83,7 +83,8 @@ def test_direct_code_file_read_guidance_points_to_semble_first() -> None:
     assert "semble search" in reason
     assert "semble find-related" in reason
     assert "max-snippet-lines 10" in reason
-    assert "window <file> <start_line> <end_line>" in reason
+    assert "window " in reason
+    assert reason.index("window ") < reason.index("semble search")
 
 
 def test_broad_root_scan_guidance_points_to_semble_first() -> None:
