@@ -55,10 +55,17 @@ def test_foundation_passes_native_codex_settings_and_portable_hooks(tmp_path: Pa
     catalog = ProfileCatalog.model_validate({**catalog.model_dump(), "runtime_root": "/opt/shared runtime"})
     tasks = [_task(tmp_path, "task-a")]
     options = {"profile_directory": profile_directory, "jobs_dir": tmp_path / "jobs", "job_name": "trial"}
-    base = build_harbor_config(catalog, "baseline", tasks, **options)["agents"][0]
-    full = build_harbor_config(catalog, "foundation", tasks, **options)["agents"][0]
-    reduced = build_harbor_config(catalog, "foundation-minus-semble", tasks, **options)["agents"][0]
-    hooks_only = build_harbor_config(catalog, "hooks-and-limits", tasks, **options)["agents"][0]
+    base_job = build_harbor_config(catalog, "baseline", tasks, **options)
+    full_job = build_harbor_config(catalog, "foundation", tasks, **options)
+    reduced_job = build_harbor_config(catalog, "foundation-minus-semble", tasks, **options)
+    hooks_job = build_harbor_config(catalog, "hooks-and-limits", tasks, **options)
+    base, full, reduced, hooks_only = (job["agents"][0] for job in (base_job, full_job, reduced_job, hooks_job))
+
+    assert "extra_instructions" not in base_job
+    assert "extra_instructions" not in hooks_job
+    assert full_job["extra_instructions"] == reduced_job["extra_instructions"] == [
+        "The Foundation root is `/opt/shared runtime`."
+    ]
 
     for agent in (base, full, reduced, hooks_only):
         assert agent["kwargs"]["skip_install"] is True
@@ -120,6 +127,7 @@ def test_maps_identical_tasks_to_distinct_variants(tmp_path: Path) -> None:
     ]
     assert full["extra_instruction_paths"] == reduced["extra_instruction_paths"] == [str(tmp_path / "AGENTS.md")]
     assert base["extra_instruction_paths"] == []
+    assert "extra_instructions" not in full
     assert base["agents"][0]["skills"] == reduced["agents"][0]["skills"] == []
     assert base["agents"][0]["mcp_servers"] == reduced["agents"][0]["mcp_servers"] == []
     assert "verifier" not in base

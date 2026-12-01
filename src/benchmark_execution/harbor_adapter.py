@@ -128,6 +128,8 @@ def build_harbor_config(
             "mcp_servers": list(servers.values()),
         }],
     }
+    if instructions and catalog.runtime_root.is_absolute():
+        job["extra_instructions"] = [f"The Foundation root is `{catalog.runtime_root}`."]
     if profile.verifier_timeout_seconds is not None:
         job["verifier"] = {"override_timeout_sec": profile.verifier_timeout_seconds}
     return job
