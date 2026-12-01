@@ -8,7 +8,7 @@
       "estimate": "high",
       "file_symbol_seams": [],
       "file_symbol_seams_raw": "",
-      "implementation_directive": "Pin and document a local Langfuse deployment with persistent services, external credentials, destination checks, startup and restart verification; exercise a real ingestion and service restart.",
+      "implementation_directive": "Pin and document private Langfuse with durable services, external credentials, explicit destination checks, and verified restart and restore using a known trace.",
       "slice_id": "PL-01",
       "title": "Durable private destination",
       "why": ""
@@ -17,7 +17,7 @@
       "estimate": "high",
       "file_symbol_seams": [],
       "file_symbol_seams_raw": "",
-      "implementation_directive": "Configure the native Langfuse plugin for CLI and Desktop where supported; verify new and resumed sessions, full available tool and model fields, subagents, failures, fail-open behavior, destination identity, and deduplication in the real project. Record unsupported client surfaces and fields explicitly.",
+      "implementation_directive": "Prove new and resumed Desktop and CLI capture in the private project before dashboard work. Verify shell and MCP observations, available model and tool fields, fail-open behavior, destination identity, and exact turn counts in story-1.py. Verify a supported path for both required clients.",
       "slice_id": "PL-02",
       "title": "Ordinary Codex capture",
       "why": ""
@@ -26,7 +26,7 @@
       "estimate": "high",
       "file_symbol_seams": [],
       "file_symbol_seams_raw": "",
-      "implementation_directive": "Create a durable saved dashboard with history, timing, usage, tool outcomes, source filters and trace navigation; verify across restart. Compare native Codex OTel signals with plugin traces live and enable only distinct useful signals without inflating totals, recording correlation and ingestion limitations.",
+      "implementation_directive": "Provision a saved native dashboard and prove in story-2.py that history and drill-down survive restart. Join a real Speckit run and named slow or failed step to its trace, and compare native OTel coverage and totals against the plugin live.",
       "slice_id": "PL-03",
       "title": "Dashboard and OTel coverage",
       "why": ""
@@ -35,7 +35,7 @@
       "estimate": "high",
       "file_symbol_seams": [],
       "file_symbol_seams_raw": "",
-      "implementation_directive": "Reuse 062's pinned preinstalled Harbor control and variant runs, local result bundles and verifier scores, publishing distinct run and profile identities into the same project. Perform live story-level and final acceptance, including a comparison visible in the saved dashboard and recorded trace IDs.",
+      "implementation_directive": "Generate a real 062 Harbor control and variant from pinned preinstalled environments. In story-3.py, match both profile traces within one comparison run to their local bundles, timing and verifier scores. Check dashboard filtering and stable counts on re-export. Run all three live suites at closeout.",
       "slice_id": "PL-04",
       "title": "062 benchmark integration and acceptance",
       "why": ""

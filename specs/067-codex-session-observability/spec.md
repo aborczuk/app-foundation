@@ -59,13 +59,13 @@ The owner inspects benchmark timing and verifier outcomes alongside everyday ses
 ### Functional Requirements
 
 - **FR-001**: Provide a self-hosted Langfuse project with persistent storage and require an explicitly configured private telemetry destination for each enabled runtime.
-- **FR-002**: Capture ordinary new and resumed Desktop and CLI sessions without a benchmark invocation using the stock Langfuse Codex plugin wherever live verification confirms support.
+- **FR-002**: Capture ordinary new and resumed sessions from both Desktop and CLI without a benchmark invocation. Prefer the stock Langfuse Codex plugin. Verify capture on each client before building the dashboard. If the plugin fails on either client, prove a supported capture path for that client before proceeding.
 - **FR-003**: Retain the full trace detail emitted by the selected stock source. Preserve available session and turn identity, prompts, attachments, responses, tool names and inputs and outputs, timings, outcome, model, token counters, reasoning summaries, and subagent observations. Represent unavailable fields as unknown.
 - **FR-004**: Provide a saved dashboard with historical session and benchmark views, duration, token usage, and tool outcomes, and a documented way to open an individual trace. Verify persistence across service restart.
-- **FR-005**: Make relevant Speckit steps attributable using the stock trace and existing 062 workflow evidence. Check native Codex OpenTelemetry against the live coverage gaps before adding collection code, and enable overlapping exporters only when they contribute distinct signals. Report unsupported coverage or missing correlation explicitly.
+- **FR-005**: Use a stable run identifier to link a named slow or failed Speckit step, its timing and outcome, and the corresponding session trace. Reuse existing workflow evidence where it supplies that link. Check native Codex OpenTelemetry against live coverage gaps before adding collection code. Enable overlapping exporters only for distinct signals and verify totals remain accurate.
 - **FR-006**: Reuse 062 for Harbor setup and execution comparison, run and profile identity, and verifier scores. Retain the local benchmark result and ensure project filters and totals count distinct observations.
-- **FR-007**: Rely on stock plugin upload tracking for already exported turns. A resumed session must not create copies of previously exported turns.
-- **FR-008**: Keep trace ingestion credentials out of the repository and verify every tested exporter targets the self-hosted instance. An export failure must be diagnosable without blocking ordinary Codex work.
+- **FR-007**: Use stock upload tracking wherever the plugin supplies it. A resumed session must retain previously exported turn IDs and add only the newly completed turns.
+- **FR-008**: Keep trace ingestion credentials outside the repository and acceptance evidence. Verify the effective private destination for every enabled exporter. An unavailable endpoint or missing or conflicting destination configuration must leave ordinary Codex work usable and report the export problem without sending traces to a fallback endpoint.
 - **FR-009**: Document which client surfaces and tool types were verified, how to open a saved trace, and which recorded fields can explain model and workflow latency.
 
 ## Definition of Done
@@ -73,4 +73,5 @@ The owner inspects benchmark timing and verifier outcomes alongside everyday ses
 - Real Desktop and CLI turns appear in the actual self-hosted Langfuse UI with their available tool and model details.
 - The operator can reopen the dashboard and a representative trace after service restart, identify the slow or failed Speckit step, and verify that resumed turns are not counted twice.
 - A live 062 Harbor control and variant show the distinct profiles and linked verifier outcomes in the same project.
+- All three feature-local story suites pass against live evidence from the private project. Missing or skipped live checks leave acceptance incomplete.
 - Acceptance evidence identifies the verified destination, trace IDs, and any coverage gaps, without including secrets.

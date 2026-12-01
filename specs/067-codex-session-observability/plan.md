@@ -209,26 +209,36 @@ flowchart LR
 
 ## Expanded Design Notes
 
-Pin compatible service/plugin versions and persist all required backing services. Give operators a restart, backup, and connection check; avoid committing keys. Confirm no enabled exporter points to Langfuse Cloud. Exercise actual hook activation in fresh Desktop and CLI sessions, including resume, tool types, failures and unavailable exporter behavior. Mark unsupported fields or missing correlations unknown; model latency and reasoning tokens are not internal thinking-time measurements. Verify saved dashboard filtering, drill-down and persistence using actual project data. For Harbor, use matched preinstalled images, separate profile/run identities and linked verifier results, and retain 062 bundles. Do not claim end-to-end acceptance from mocked checks.
+Pin compatible service and plugin versions and persist all backing services. Document readiness, restart, project access and retention, backup, and restore. Verify a known synthetic trace after restart and after restoring into a private test instance. Keep credentials outside the repo and verify the effective private endpoint before enabling each Desktop, CLI, Harbor or OTel exporter. Exercise missing and conflicting settings and an unavailable endpoint. Ordinary work must continue with a diagnostic and without an external export.
+
+### Capture readiness checkpoint
+
+After the private test project is ready, use fresh Desktop and CLI sessions with synthetic prompts and side-effect-free shell and MCP calls. Compare the completed turn IDs before and after resuming each session. Open both timelines in the private UI and record client and plugin versions, project and trace IDs, model and usage observations, and the two tool types with inputs and outcomes. Use only an isolated configuration with an explicitly verified private destination. If either client cannot deliver the minimum evidence with the stock plugin, prove a supported path for that client or return to planning. T003 must pass before dashboard work begins.
+
+### Dashboard and acceptance evidence
+
+Check one ordinary Speckit run before choosing the dashboard queries. Start with the pipeline run or step correlation ID, verify how it reaches the session trace, and document the join to the step name, duration and outcome. Use the smallest existing metadata or workflow seam if a join is missing. Verify in the pinned Langfuse UI that the owner can find the trace from the saved dashboard, using the saved view and trace search if necessary. Reopen both after restart and verify the same data. Compare native OTel with the stock path against specific missing fields. Keep unavailable fields explicit and label model latency and reasoning tokens separately from internal thinking time.
+
+The final gate runs `.speckit/acceptance-tests/story-1.py` through `story-3.py`. Each suite asserts the live behavior for its story using current session, dashboard, trace and run IDs. Reuse live test helpers where possible. Missing configuration, stale evidence, empty results or skipped checks cannot pass. Acceptance notes retain the IDs and observed results without credentials. For Harbor, generate a fresh pair from the matched preinstalled 062 profiles, match the published timing and verifier scores against both local bundles, and verify repeated export preserves counts.
 
 ## Design Slices
 
 ### Slice PL-01 - Durable private destination
 - Estimate: high
-- Implementation Directive: Pin and document a local Langfuse deployment with persistent services, external credentials, destination checks, startup and restart verification; exercise a real ingestion and service restart.
+- Implementation Directive: Pin and document private Langfuse with durable services, external credentials, explicit destination checks, and verified restart and restore using a known trace.
 
 ### Slice PL-02 - Ordinary Codex capture
 - Estimate: high
-- Implementation Directive: Configure the native Langfuse plugin for CLI and Desktop where supported; verify new and resumed sessions, full available tool and model fields, subagents, failures, fail-open behavior, destination identity, and deduplication in the real project. Record unsupported client surfaces and fields explicitly.
+- Implementation Directive: Prove new and resumed Desktop and CLI capture in the private project before dashboard work. Verify shell and MCP observations, available model and tool fields, fail-open behavior, destination identity, and exact turn counts in story-1.py. Verify a supported path for both required clients.
 
 ### Slice PL-03 - Dashboard and OTel coverage
 - Estimate: high
-- Implementation Directive: Create a durable saved dashboard with history, timing, usage, tool outcomes, source filters and trace navigation; verify across restart. Compare native Codex OTel signals with plugin traces live and enable only distinct useful signals without inflating totals, recording correlation and ingestion limitations.
+- Implementation Directive: Provision a saved native dashboard and prove in story-2.py that history and drill-down survive restart. Join a real Speckit run and named slow or failed step to its trace, and compare native OTel coverage and totals against the plugin live.
 
 ### Slice PL-04 - 062 benchmark integration and acceptance
 - Estimate: high
-- Implementation Directive: Reuse 062's pinned preinstalled Harbor control and variant runs, local result bundles and verifier scores, publishing distinct run and profile identities into the same project. Perform live story-level and final acceptance, including a comparison visible in the saved dashboard and recorded trace IDs.
+- Implementation Directive: Generate a real 062 Harbor control and variant from pinned preinstalled environments. In story-3.py, match both profile traces within one comparison run to their local bundles, timing and verifier scores. Check dashboard filtering and stable counts on re-export. Run all three live suites at closeout.
 
 ## Plan Completion Summary
 
-High-risk planning covers the private deployment, stock collection, coverage proof, persistent dashboard, and reuse of 062. Next review the plan and derive implementation tasks with live acceptance evidence; do not begin implementation in this run.
+Planning defines the client readiness checkpoint, private destination, persistent dashboard and live story checks. The checkpoint still requires a running private Langfuse project and real Desktop and CLI sessions.
