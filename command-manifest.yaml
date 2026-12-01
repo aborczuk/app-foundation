@@ -30,7 +30,6 @@ commands:
       scaffold_script: speckit_specify_step.py
       produced_by: scripts/speckit_specify_step.py
     - output_path: ${FEATURE_DIR}/discovery.md
-      template: discovery-template.md
       scaffold_script: speckit_specify_step.py
       produced_by: scripts/speckit_specify_step.py
     emits:
