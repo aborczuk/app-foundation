@@ -1,8 +1,7 @@
 # User story 1 acceptance evidence
 
-Status: **in progress**. The trusted pinned hook captured real CLI and Desktop
-turns automatically. The isolated Desktop checkpoint and live acceptance suite
-remain outstanding.
+Status: **in progress**. The trusted pinned hook captured isolated CLI and
+Desktop sessions automatically. The live acceptance suite remains outstanding.
 
 ## Capture checkpoint
 
@@ -65,6 +64,15 @@ remain outstanding.
 
 ## Pinned build checkpoint
 
+- Isolated Desktop session `01a23211-affa-77d0-915c-e365809aa055` ran a
+  synthetic shell command and Semble MCP search. Before resume the private
+  project contained exactly one `Codex Turn`, trace
+  `52609b64c3733967bcea388c5e13fd5a`, with model, shell and MCP observations;
+  the MCP observation included input and output. Resuming the same session
+  added exactly one turn, trace `5ecb48dd8d11372dfcd53e0591a117ea`, for two
+  turns in total. The Desktop turn IDs were
+  `01a23211-b301-7d73-8aca-6ffcab20e05c` and
+  `01a23212-54f6-7b21-b589-cb2af9f932fd`.
 - Desktop chat `01a228dd-3638-7122-b9f4-640d77d3485b` produced trace
   `61ce69fe91ea6278ceaf665ca5af78d6` for turn
   `01a23206-4b0d-7793-b3df-79b0269d7475`. The local observations API
