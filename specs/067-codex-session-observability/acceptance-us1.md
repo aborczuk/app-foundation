@@ -1,7 +1,8 @@
 # User story 1 acceptance evidence
 
-Status: **in progress; not accepted**. The capture readiness checkpoint has not
-passed for either client. No dashboard or benchmark acceptance is implied.
+Status: **in progress; not accepted**. CLI capture works after hook trust was
+granted, but MCP capture and the Desktop checkpoint remain unverified. No
+dashboard or benchmark acceptance is implied.
 
 ## Capture checkpoint
 
@@ -22,6 +23,14 @@ passed for either client. No dashboard or benchmark acceptance is implied.
 - A real Desktop session has not been tested. The available computer-use tool
   denies access to the Codex app; a supported way to perform the Desktop check
   is still needed.
+- After the user trusted the hook, synthetic CLI session
+  `01a22ffb-9fdb-7dd3-a94a-e547b5467268` ran and resumed once with the private
+  endpoint and credentials supplied to its process. The local Langfuse API
+  returned two distinct traces, `48133ce5cbbcea02da398ccbcf5338cb` and
+  `6aef14357fdf8660c9bf33f0ddfc8ac5`, each with `Codex Turn` and `LLM`
+  observations. The first also had three `exec` observations. The session
+  rollout confirms three shell calls and no MCP call, so it does not establish
+  MCP capture or full deduplication behavior.
 - The installed plugin defaults to Langfuse Cloud and allows project or
   environment settings to override the destination. Global capture remains
   disabled until private routing and conflicting destinations are handled.
