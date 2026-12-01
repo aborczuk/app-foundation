@@ -5,14 +5,12 @@ runtime_root: .
 
 components:
   governance:
-    instruction_paths: [../AGENTS.md, ../constitution.md]
+    instruction_paths: [../AGENTS.md]
   speckit:
     skills: [../.codex/skills/speckit-run]
   codex-runtime:
     codex_config_path: ../.codex/config.toml
     codex_hooks_path: ../.codex/hooks.json
-  bounded-reads:
-    instruction_paths: [benchmark-bounded-reads.md]
   semble:
     mcp_servers:
       - name: semble
@@ -43,7 +41,7 @@ profiles:
   - <<: *common
     configuration_id: foundation-readers
     mode: foundation
-    components: [bounded-reads, semble]
+    components: [semble]
 
   - <<: *common
     configuration_id: hooks-and-limits

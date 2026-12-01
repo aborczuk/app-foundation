@@ -59,13 +59,16 @@ def test_foundation_passes_native_codex_settings_and_portable_hooks(tmp_path: Pa
     full_job = build_harbor_config(catalog, "foundation", tasks, **options)
     reduced_job = build_harbor_config(catalog, "foundation-minus-semble", tasks, **options)
     hooks_job = build_harbor_config(catalog, "hooks-and-limits", tasks, **options)
+    readers_job = build_harbor_config(catalog, "foundation-readers", tasks, **options)
     base, full, reduced, hooks_only = (job["agents"][0] for job in (base_job, full_job, reduced_job, hooks_job))
 
-    assert "extra_instructions" not in base_job
-    assert "extra_instructions" not in hooks_job
-    assert full_job["extra_instructions"] == reduced_job["extra_instructions"] == [
-        "The Foundation root is `/opt/shared runtime`."
+    for job in (base_job, full_job, reduced_job, hooks_job, readers_job):
+        assert "extra_instructions" not in job
+        assert job["tasks"] == base_job["tasks"]
+    assert full_job["extra_instruction_paths"] == reduced_job["extra_instruction_paths"] == [
+        str(profile_directory.parent / "AGENTS.md")
     ]
+    assert base_job["extra_instruction_paths"] == hooks_job["extra_instruction_paths"] == readers_job["extra_instruction_paths"] == []
 
     for agent in (base, full, reduced, hooks_only):
         assert agent["kwargs"]["skip_install"] is True
@@ -82,6 +85,7 @@ def test_foundation_passes_native_codex_settings_and_portable_hooks(tmp_path: Pa
     assert config["hooks"]["PostToolUse"][0]["hooks"][0]["command"].endswith("'/opt/shared runtime/scripts/hook_posttool_edit_validation.py'")
     servers = {server["name"]: server for server in full["mcp_servers"]}
     assert servers["semble"]["args"][2] == servers["codebase-lsp"]["args"][2] == "/opt/shared runtime"
+    assert readers_job["agents"][0]["mcp_servers"] == [servers["semble"]]
     assert servers["codegraph"] == {
         "name": "codegraph",
         "transport": "stdio",
