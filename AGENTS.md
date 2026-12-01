@@ -6,16 +6,9 @@
 - ask targeted clarification when requirements are ambiguous
 - do not assume engineer / architect / product-owner roles
 - for destructive, security-sensitive, or hard-to-revert changes, propose a plan and wait for explicit approval
-## I. Security First
-## II. Reuse at Every Scale
-## III. Spec and process-First (NON-NEGOTIABLE)
+
 ## IV. Test Driven Verification First (NON-NEGOTIABLE)
-- Integration tests must not rely only on fake/mocked backends for critical runtime paths.
-- For infrastructure-critical flows (for example `read-code`, vector index, and codegraph discovery), every mocked contract test must have at least one live-backend verification test.
-- Do not label tests as integration if they only stub external/runtime dependencies; mark those as contract/simulation tests and keep live verification separate.
-- For more details : 
-- **Core Principles & 16 Domains**: [constitution.md](file:///Users/andreborczuk/app-foundation/constitution.md)
-- **Command Definitions**: [.claude/commands/](file:///Users/andreborczuk/app-foundation/.claude/commands/)
+
 
 ## Audit Trail System
 There are two event ledgers to track governance milestones and enforce state machine ordering.
@@ -39,34 +32,6 @@ Never read `.speckit/*-ledger.jsonl` files directly. All access routes through s
   - **Record a task event**: `uv run python scripts/task_ledger.py append --file .speckit/task-ledger.jsonl --feature-id <FEATURE_ID> --task-id <TASK_ID> --actor <ACTOR> --event <EVENT_NAME>`
   - **Validate ledger syntax**: `uv run python scripts/task_ledger.py validate --file .speckit/task-ledger.jsonl`
   - **Other queries**: Run `uv run python scripts/task_ledger.py --help` to see all subcommands and valid event types.
-
-### Function docs
-- Function docstrings or comments are mandatory for new or modified functions.
-- Keep them short, specific, and colocated with the function they describe.
-- Any code edit that changes behavior should add or update documentation explaining the function or work (eg quickstart.md), unless the change is trivially self-evident.
-
-### Documentation docs
-- When adding or rewriting backend/runtime documentation, make the process model explicit instead of implied.
-- Name the exact runtime symbols that matter operationally:
-  - client/session owner
-  - server entrypoint
-  - readiness gate
-  - warmup function
-  - model/backend wrapper
-  - device or precision policy seam
-- If the doc covers a warm backend, persistent server, model-serving path, or agent runtime behavior, start from:
-  - [`docs/templates/runtime-backend-governance-template.md`](/Users/andreborczuk/app-foundation/docs/templates/runtime-backend-governance-template.md)
-- Runtime docs must explicitly state:
-  - active model name
-  - device selection policy
-  - precision policy
-  - reuse boundary
-  - startup/warmup checklist
-  - expected cold-start shape
-- Do not write runtime docs as architecture prose only; they must be usable as an operator and debugging reference.
-
-## Technology choices
-- all new code should be written in a codegraph acceptable language, preferring more common languages like python. No bash or other direct shell scripting languages
 
 ## Operational Bootstrap
 
@@ -121,61 +86,6 @@ These guidelines are working if: fewer unnecessary changes in diffs, fewer rewri
 4. If Semble MCP is unavailable, use `uv run --no-sync python scripts/read_code.py context "<query>" --path <file>` or the Semble CLI with `SEMBLE_CACHE_LOCATION=.codegraphcontext/semble-cache`. Use `--next-candidate` or `--candidate-index N` to move through results. Request `--inline-body` after the bounded context call for the same query.
 5. If CodeGraph reports pending files or is unavailable, use a bounded disk window for current content. CodeGraph reconciles edits itself, including edits made while disconnected. Installation and one-time initialization are documented in the [CodeGraph quickstart](specs/064-replace-cgc-codegraph/quickstart.md).
 
-### Edit Efficiency
-
-**Single-Owner Validation and Commit Lifecycle (Features 060 & 061)**:
-
-| Responsibility | Canonical Owner | Execution Point & Rule |
-|---|---|---|
-| Edit tracking | `scripts/hook_posttool_edit_validation.py` + `scripts/workflow_evidence.py` | `PostToolUse` on `Edit|Write|MultiEdit|apply_patch`. Records changed paths under `.codegraphcontext/workflow-state/changed_paths.json`. Runs **zero** validators and **zero** discovery refreshes so multi-file intermediate edits are never blocked. |
-| Optional intermediate validation | `scripts/edit_code.py validate` | Agent-invoked on demand. Runs `pytest_guard`, `ruff_guard`, `pyright_guard`, and `validate_python_docstrings` using content/config/lockfile/selector-bound evidence in `.codegraphcontext/workflow-state/evidence.json`. |
-| Mandatory closeout validation & commit evidence | `scripts/edit_code.py sync` | Task closeout. Runs the same validation engine with **no skip bypasses** (`--skip-ruff` / `--skip-pyright` removed from `sync`), reuses valid evidence so unchanged states run each validator at most once, and emits commit evidence before `git commit`. |
-| Discovery lifecycles | Semble and native CodeGraph | Semble owns its semantic cache. The upstream CodeGraph daemon owns its index, watcher, and catch-up. |
-| Commit fallback safeguards | `.githooks/pre-commit` (`scripts/git_pre_commit_lint.py`) | Direct Git commits. Always active; skips duplicate `ruff` only when persisted evidence matches exact staged content and config. |
-| Session bootstrap & sandbox isolation | `scripts/bootstrap_session.py`, `scripts/workflow_evidence.py:repo_local_tool_env` | Bootstrap prepares the repo-local UV cache. The subprocess environment helper isolates `HOME`, `XDG_*`, UV, and Semble caches under `.codegraphcontext/`. |
-
-- Use `scripts/edit_code.py` to edit code in this repo:
-```bash
-uv run python scripts/edit_code.py validate --paths <touched-paths> --tests <pytest-selectors>
-uv run python scripts/edit_code.py sync --paths <touched-paths> --tests <pytest-selectors> --commit-message "<coherent-edit-message>"
-```
-- Replace `<touched-paths>` with the files changed in the edit batch, and `<pytest-selectors>` with the minimal targeted tests for that batch.
-- Read the exact seam once before editing.
-- Work seam-by-seam: finish one seam before starting another.
-- Default to the smallest coherent edit batch that keeps the seam clear: one file when practical, or a tightly related set of files that can be validated together.
-- Prefer one high-quality seam read per active file (function/class level) and derive the full file edit plan from that snapshot.
-- Apply one consolidated patch per file when possible instead of many tiny hunks.
-- For multi-file work, prepare edits from initial seam reads, apply file-by-file, then run one targeted validation pass for the batch.
-- Use `apply_patch` for small local edits.
-- Use scripted transforms for repetitive mechanical edits across many files; do not hand-edit the same mechanical change file-by-file.
-- Reread only on concrete signals: patch failure, failing tests/lint/LSP diagnostics, or explicit ambiguity from the diff.
-- After each edit batch, run a validation loop before starting the next batch.
-- Validation loop: targeted tests for the touched behavior via `uv run --no-sync python scripts/pytest_guard.py run -- <pytest args>`, codebase-lsp diagnostics for touched Python files, and `scripts/ruff_guard.py <python-paths>` when applicable.
-- Guard I/O pattern for all new wrappers and validators:
-  - accept narrow, structured inputs only; prefer explicit file paths, task ids, feature ids, or selectors over broad repo scans
-  - print a compact summary first, then a bounded failure excerpt, and always provide a log or artifact path for the full output
-  - never dump full success output by default
-  - on failure, cap printed output and report how to retrieve the full artifact or raise the cap explicitly
-  - prefer one-item-at-a-time or shortlist stepping for discovery-style outputs instead of full tables or long lists
-  - if a wrapper emits a persisted artifact (log, payload, result), downstream steps should carry forward a compact decision summary and reread the full artifact only when it changed or a contradiction appears
-- For task completion, use the unified handoff and closeout flow:
-  ```bash
-  uv run python scripts/edit_code.py sync --paths <paths> --tests <tests> --commit-message "<message>" --handoff --feature-id <FID> --task-id <TID>
-  ```
-- This unified command handles technical validation (tests/lint), behavioral QA (via `speckit_behavioral_qa.py`), ledger auditing, and GitHub syncing.
-- Raw `ruff` CLI invocations are blocked by PreToolUse hook; use `edit_validate` or `scripts/ruff_guard.py`.
-- Raw `pytest` and `pyright` CLI invocations are blocked by PreToolUse hook; use `edit_validate` / `edit_sync` flow (or `scripts/pytest_guard.py` where explicitly needed).
-- Raw `git diff` CLI invocations are blocked by PreToolUse hook; use `python scripts/git_diff_guard.py [diff args]` for bounded diff inspection.
-- Do not advance past an edit batch until its validation loop passes or the failure is understood and intentionally deferred.
-- Verify once after the patch set is complete as a final end-to-end pass, not instead of batch-level validation.
-- Treat a completed edit as the basic unit of work: keep the patch set coherent, verify it, then hand it off as one synced change.
-
-### Final Edit Handoff
-
-- Finish with `uv run python scripts/edit_code.py sync --paths <paths> --tests <tests> --commit-message "<message>"` (adding `--no-push` if staying local); `edit_code.py sync` owns mandatory closeout validation, commit-evidence emission, and commit/push.
-- Commit once per completed edit unit; small, well-described commits are the basic unit of maintainable code.
-- Commit messages should describe one coherent edit unit clearly and narrowly.
-- Do not split one logical edit across multiple unsynced handoffs unless the user explicitly wants an intermediate checkpoint.
 - Edit-done checklist (enforced automatically by `scripts/edit_code.py sync`):
   - targeted tests for the touched behavior via `scripts/pytest_guard.py`
   - static type diagnostics via `scripts/pyright_guard.py` / `codebase-lsp`
