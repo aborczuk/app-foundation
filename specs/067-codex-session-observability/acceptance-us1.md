@@ -65,6 +65,13 @@ with the pinned hook and the Desktop checkpoint are pending its trust review.
 
 ## Pinned build checkpoint
 
+- After the user trusted the pinned hook, automatic CLI session
+  `01a23201-32d0-72d0-8122-ec4d332a9ebe` produced trace
+  `85bbe252af754c941e3f54e49f5d2600` with nine observations, including
+  model, shell and `semble.search` input and output. After resume, the local
+  project contained eleven observations across that trace and new trace
+  `8635b804e863b41eb391219f7f124f94`. The pinned hook ran automatically with
+  the profile configured for `http://127.0.0.1:3000`.
 - Installed `private-tracing@app-foundation-local` version
   `0.4.3+appfoundation.1` from the repository's builder. The patched bundle
   SHA-256 is `786b8d706bb134c13e13da6ffe6ea7a08d1df9398ae28d40e5f70f7f2a977dab`.
