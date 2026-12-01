@@ -55,7 +55,7 @@ The example's `codex-runtime` component supplies the Codex compaction threshold 
 
 ### Prebuilt Semble index
 
-For a steady-state comparison, layer [benchmark-semble.Dockerfile](../config/benchmark-semble.Dockerfile) on the pinned task image. It prepares the index in the image, then verifies a fresh process loads it with networking disabled. Build it for the exact checkout and paths Harbor will use. Supply `FOUNDATION_ROOT` and `SEMBLE_REPO` as build arguments when those paths differ from `/opt/app-foundation` and `/app`. Use the resulting image for both profiles. Use the original image and record indexing separately for a cold-start comparison.
+For a steady-state comparison, layer [benchmark-semble.Dockerfile](../config/benchmark-semble.Dockerfile) on the pinned task image. It prepares the index in the container user's default Semble cache, which is accessible from the Codex MCP subprocess with its filtered environment. The build verifies a fresh process loads the saved index with networking disabled. Build it for the same container user, checkout, and paths Harbor will use. Supply `FOUNDATION_ROOT` and `SEMBLE_REPO` as build arguments when those paths differ from `/opt/app-foundation` and `/app`. Use the resulting image for both profiles. Use the original image and record indexing separately for a cold-start comparison.
 
 ```sh
 docker build --file config/benchmark-semble.Dockerfile \
