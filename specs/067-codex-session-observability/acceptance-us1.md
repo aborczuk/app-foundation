@@ -11,8 +11,14 @@ passed for either client. No dashboard or benchmark acceptance is implied.
 - Synthetic CLI session `01a22ff2-1612-7aa2-baf4-4b46b95d05af` ran a shell
   command and an MCP tool call and was resumed once. No corresponding trace
   was found in the private project, so turn counts, model observations and
-  deduplication could not be verified. The reason for missing capture remains
-  unconfirmed.
+  deduplication could not be verified. The installed Codex client's
+  `hooks/list` reported the plugin's `Stop` hook as enabled and `untrusted`,
+  with no hook-loading errors. Codex skips the hook pending trust review.
+- An isolated direct invocation of plugin `0.4.3` read a fabricated rollout
+  and uploaded it to `http://127.0.0.1:3000`. The local observations API
+  returned `Codex Turn` and `LLM` for trace
+  `7c54aec70099c3e8699dbe6a14a17deb`. The test used temporary process-local
+  credentials and did not change hook trust or global tracing configuration.
 - A real Desktop session has not been tested. The available computer-use tool
   denies access to the Codex app; a supported way to perform the Desktop check
   is still needed.
