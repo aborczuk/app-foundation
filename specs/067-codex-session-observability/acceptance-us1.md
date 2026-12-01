@@ -112,6 +112,12 @@ Desktop sessions automatically. The live acceptance suite remains outstanding.
   `LANGFUSE_BASE_URL` each produced a refusal diagnostic and exit code zero
   before any observations appeared. These were direct hook checks. T004
   still requires live-client failure handling and the unreachable-endpoint test.
+- The `0.4.3+appfoundation.2` bundle returned a Codex `systemMessage` and
+  exited zero when run directly with a missing private profile, a conflicting
+  endpoint, or a loopback connection blocked by the sandbox. No upload
+  sidecar was written for those failures. The rebuilt bundle SHA-256 is
+  `48ba3ad550660ff3b9bdca075bf5f67f55e7263b573c40bfc38beddea248b57e`.
+  This verifies the hook output. T004 still requires a live-client check.
 
 The deployment's separate synthetic ingestion and restore test does not prove
 Codex session capture. Complete T003 and the live checks in T004 before marking

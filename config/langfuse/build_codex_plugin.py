@@ -7,8 +7,8 @@ from pathlib import Path
 
 UPSTREAM_VERSION = "0.4.3"
 UPSTREAM_SHA256 = "919d4bf7a1d1c1d66dd18b21439d0e1722a49a78b0a0b7558a461a3960fb7580"
-VERSION = f"{UPSTREAM_VERSION}+appfoundation.1"
-BUNDLE_SHA256 = "786b8d706bb134c13e13da6ffe6ea7a08d1df9398ae28d40e5f70f7f2a977dab"
+VERSION = f"{UPSTREAM_VERSION}+appfoundation.2"
+BUNDLE_SHA256 = "48ba3ad550660ff3b9bdca075bf5f67f55e7263b573c40bfc38beddea248b57e"
 MARKETPLACE = "app-foundation-local"
 PLUGIN = "private-tracing"
 MCP_ANCHOR = 'else if (et === "item_completed" && p.item?.type === "SubAgentActivity") {'
@@ -30,10 +30,21 @@ MCP_COMPLETION = """else if (et === "item_completed" && p.item?.type === "McpToo
                 if (item.status === "failed") call.error = "MCP call failed";
             } """
 CONFIG_ANCHOR = "const config = await getConfig();"
+HOOK_ANCHOR = "async function runHook() {"
+WARNING_HELPER = """function warnPrivateExport(message) {
+    console.log(JSON.stringify({ systemMessage: "[langfuse-private] " + message }));
+}
+"""
+EXPORT_FAILURE = 'debugLog("export incomplete; leaving the remaining turns unmarked so they stay retryable");'
+FATAL_FAILURE = 'if (failOnError) process.exitCode = 1;'
 PRIVATE_CONFIG = """// A user-owned config opts in to export. Repository config cannot enable it.
     const home = process.env.CODEX_HOME?.trim() || path$1.join(getHomeDir(), ".codex");
     const privateConfig = await readConfigFile(path$1.join(home, "langfuse-private.json"));
-    if (!privateConfig?.enabled) return;
+    if (!privateConfig) {
+        warnPrivateExport("export skipped: missing private profile or unreadable configuration");
+        return;
+    }
+    if (!privateConfig.enabled) return;
     const loopback = new Set(["http://127.0.0.1:3000", "http://localhost:3000"]);
     const endpoints = [
         process.env.LANGFUSE_CODEX_BASE_URL,
@@ -42,7 +53,7 @@ PRIVATE_CONFIG = """// A user-owned config opts in to export. Repository config 
     ].filter((value) => value !== undefined);
     if (!loopback.has(privateConfig.base_url) || endpoints.some((value) => !loopback.has(value)) ||
         !privateConfig.public_key || !privateConfig.secret_key) {
-        console.error("[langfuse-private] export skipped: missing or conflicting loopback configuration");
+        warnPrivateExport("export skipped: missing or conflicting loopback configuration");
         return;
     }
     const config = ConfigSchema.parse({
@@ -61,7 +72,10 @@ def patched_bundle(upstream: Path) -> str:
     bundle = original.decode()
     for anchor, replacement in (
         (MCP_ANCHOR, MCP_COMPLETION + MCP_ANCHOR),
+        (HOOK_ANCHOR, WARNING_HELPER + HOOK_ANCHOR),
         (CONFIG_ANCHOR, PRIVATE_CONFIG),
+        (EXPORT_FAILURE, 'warnPrivateExport("export incomplete; check local Langfuse at 127.0.0.1:3000");'),
+        (FATAL_FAILURE, 'warnPrivateExport("export failed; check the private profile and local Langfuse");'),
     ):
         if bundle.count(anchor) != 1:
             raise ValueError("The pinned plugin patch no longer applies exactly once")
