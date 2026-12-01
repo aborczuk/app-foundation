@@ -181,7 +181,7 @@ _Artifact: `plan.md`_
 
 ## Summary
 
-Use the stock Langfuse Codex plugin for ordinary session traces, self-host Langfuse with durable data, and reuse 062 benchmark exports. Verify actual Desktop and CLI hook behavior and dashboard capabilities before adding minimal glue. Native Codex OpenTelemetry is evaluated for distinct missing signals; avoid double-counting overlapping observations.
+Use the pinned Langfuse Codex plugin for ordinary session traces, self-host Langfuse with durable data, and reuse 062 benchmark exports. During T003, the stock plugin omitted nested MCP completion events in the installed Codex version. The approved `0.4.3+appfoundation.1` pin adds parsing for that event and requires a user-owned loopback export profile. Verify actual Desktop and CLI hook behavior and dashboard capabilities. Evaluate native Codex OpenTelemetry for distinct missing signals and check for overlapping observations before enabling it.
 
 ## Internal Research
 

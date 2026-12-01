@@ -20,6 +20,33 @@ Wait for the four infrastructure health checks and the web health endpoint; cont
 
 Without a project retention policy, Langfuse retains event data indefinitely. Check available disk space and configure retention in project settings if supported by the deployed edition. Traces can contain full transcripts and tool output, so protect local access, backups, and API credentials accordingly.
 
+## Activate the pinned Codex hook
+
+Start the private Langfuse stack and verify its health before activating the hook. From the repository root, build and register the plugin from the official Langfuse Codex 0.4.3 bundle.
+
+```text
+uv run --no-sync python config/langfuse/build_codex_plugin.py ~/.codex/plugins/cache/codex-observability-plugin/tracing/0.4.3/dist/index.mjs
+codex plugin marketplace add ./config/langfuse/.codex-marketplace
+codex plugin add private-tracing@app-foundation-local
+```
+
+The builder checks both bundle hashes and creates a machine-local marketplace. Keep its directory in place. The patched version is `0.4.3+appfoundation.1`. It reads newer Codex MCP completion records with their input, output and actual start and end timestamps. Retain the published source bundle to reproduce the pin or extract the same bundle from the published `@langfuse/codex-observability-plugin@0.4.3` package.
+
+Disable the stock `tracing@codex-observability-plugin` plugin before enabling ongoing capture. Reload Codex and review the pinned **Saving Codex trace to private Langfuse** Stop hook in `/hooks`. Codex runs the hook once after each completed turn with the rollout path on stdin. Confirm `node --version` works for the client launching the hook. The tested CLI used Node v25.8.1. Codex selects the session model and runs the tools. The hook starts a short-lived Node process per turn to parse and export the rollout. It has no model or model warmup of its own.
+
+Create `langfuse-private.json` in your Codex profile (`$CODEX_HOME`, or `~/.codex` by default) with mode `0600`. Supply the private project's API keys and set `enabled` when ready to capture sessions using that profile.
+
+```json
+{
+  "enabled": true,
+  "base_url": "http://127.0.0.1:3000",
+  "public_key": "<private project public key>",
+  "secret_key": "<private project secret key>"
+}
+```
+
+The pinned hook reads only this profile for activation, credentials and destination. It accepts the local Langfuse endpoint on port 3000 and sends requests to `127.0.0.1`. If an endpoint environment variable conflicts, or the enabled profile lacks a destination or credentials, the hook exits successfully with a diagnostic before exporting. For diagnosis, set `"debug": true` temporarily in the private profile. After activation, run a synthetic session with shell and MCP calls, resume it, and verify two turn traces under the same session in the local project. See the feature evidence for the current Desktop and CLI checkpoint status.
+
 ## Consistent backup and restore
 
 Stop ingestion and the full stack before copying volumes so PostgreSQL, ClickHouse, Redis and object storage are mutually consistent. Back up all five `codex-observability_*` volumes (`postgres_data`, `clickhouse_data`, `clickhouse_logs`, `minio_data`, `redis_data`) together with the Compose file and the separately protected `.env.local`. Use an encrypted backup location; these files contain session data and secrets. Do not rely on a Docker container's writable layer.

@@ -1,8 +1,8 @@
 # User story 1 acceptance evidence
 
-Status: **in progress; not accepted**. CLI turn capture works after hook trust
-was granted. The installed plugin still omits nested MCP calls, and the
-Desktop checkpoint is outstanding.
+Status: **in progress**. The installed pinned bundle exported fresh CLI turn
+data, including nested MCP calls, when invoked directly. Automatic capture
+with the pinned hook and the Desktop checkpoint are pending its trust review.
 
 ## Capture checkpoint
 
@@ -59,9 +59,36 @@ Desktop checkpoint is outstanding.
   the completion event's explicit start and end timestamps and ran outside
   the installed plugin. Acceptance still requires a supported capture path
   with live evidence from new and resumed Desktop and CLI turns.
-- The installed plugin defaults to Langfuse Cloud and allows project or
+- The stock plugin defaults to Langfuse Cloud and allows project or
   environment settings to override the destination. Global capture remains
   disabled until private routing and conflicting destinations are handled.
+
+## Pinned build checkpoint
+
+- Installed `private-tracing@app-foundation-local` version
+  `0.4.3+appfoundation.1` from the repository's builder. The patched bundle
+  SHA-256 is `786b8d706bb134c13e13da6ffe6ea7a08d1df9398ae28d40e5f70f7f2a977dab`.
+  Codex discovered the pinned Stop hook both inside and outside the repository
+  and reported `untrusted`. Automatic capture remains disabled in the shared
+  profile.
+- Fresh read-only CLI session `01a23010-37b3-73d1-a74d-9f7bc4575e64` made
+  shell calls and a Semble search. Direct invocation of the installed bundle
+  with an isolated profile exported to `http://127.0.0.1:3000`. Turn
+  `01a23010-396a-7672-8c69-7a893ea84c38` produced trace
+  `b952aa22d1e0ffd028be368ede0c9922` with nine observations, including four
+  model observations, three shell observations and `semble.search`.
+  The MCP observation `e3ae2fce6f847850` retained input and output and
+  elapsed 181 ms, matching the rollout timestamps.
+- The resumed session added turn `01a23012-70b6-7490-88e9-371bc7750f2a` and
+  trace `a838c91c241e4dfe406869e11d60c4f1`. The private project went from
+  one trace and nine observations to two traces and eleven observations.
+  Re-exporting each rollout version preserved its trace and observation IDs
+  and counts. These were real CLI rollouts passed directly to the installed
+  bundle while automatic execution awaited the new trust decision.
+- With the same synthetic input, a missing endpoint and a conflicting
+  `LANGFUSE_BASE_URL` each produced a refusal diagnostic and exit code zero
+  before any observations appeared. These were direct hook checks. T004
+  still requires live-client failure handling and the unreachable-endpoint test.
 
 The deployment's separate synthetic ingestion and restore test does not prove
 Codex session capture. Complete T003 and the live checks in T004 before marking
