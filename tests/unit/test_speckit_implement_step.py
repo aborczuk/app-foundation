@@ -107,6 +107,7 @@ class _FakeCloseoutResult:
         clickup_sync_status: str = "updated",
         clickup_sync_reason: str | None = None,
     ) -> None:
+        """Initialize the worker fixture and its captured calls."""
         self.ok = True
         self.qa_verdict = "PASS"
         self.next_action = "complete"
@@ -448,7 +449,8 @@ def test_main_consumes_registered_tasks_and_runs_local_handoff(
 
     observed: dict[str, Any] = {"handoff_inputs": [], "commands": []}
 
-    def fake_run_command(command, *, cwd, timeout_seconds, input_payload=None):  # noqa: ANN001
+    def fake_run_command(command, *, cwd, timeout_seconds, input_payload=None, env=None):  # noqa: ANN001
+        """Record the invocation without launching a Codex process."""
         command_text = " ".join(str(part) for part in command)
         observed.setdefault("commands", []).append(list(command))
         if "speckit_gate_status.py" in command_text:
@@ -617,6 +619,7 @@ def test_main_keeps_the_codex_session_warm_across_multiple_tasks(
         },
     )
     def fake_offline_qa_handoff(*, feature_id, task_id, attempt):  # noqa: ANN001
+        """Simulate the offline QA handoff for the task."""
         result_path = repo_root / ".speckit" / "offline-qa" / f"{feature_id}_{task_id}_attempt_{attempt}.result.json"
         result_path.parent.mkdir(parents=True, exist_ok=True)
         result_path.write_text(json.dumps({"verdict": "PASS", "findings": []}, sort_keys=True), encoding="utf-8")
@@ -688,7 +691,8 @@ def test_main_keeps_the_codex_session_warm_across_multiple_tasks(
         ]
     )
 
-    def fake_run_command(command, *, cwd, timeout_seconds, input_payload=None):  # noqa: ANN001
+    def fake_run_command(command, *, cwd, timeout_seconds, input_payload=None, env=None):  # noqa: ANN001
+        """Simulate the command outcomes required by the fixture."""
         command_text = " ".join(str(part) for part in command)
         observed.setdefault("commands", []).append(list(command))
         if "speckit_gate_status.py" in command_text:
@@ -900,7 +904,8 @@ def test_main_retries_after_qa_failure_with_same_session(
 
     observed: dict[str, Any] = {"handoff_inputs": [], "commands": []}
 
-    def fake_run_command(command, *, cwd, timeout_seconds, input_payload=None):  # noqa: ANN001
+    def fake_run_command(command, *, cwd, timeout_seconds, input_payload=None, env=None):  # noqa: ANN001
+        """Simulate the command outcomes required by the fixture."""
         command_text = " ".join(str(part) for part in command)
         observed.setdefault("commands", []).append(list(command))
         if "speckit_gate_status.py" in command_text:
@@ -1089,7 +1094,8 @@ def test_main_continues_when_clickup_done_reflection_requires_retry(
         },
     )
 
-    def fake_run_command(command, *, cwd, timeout_seconds, input_payload=None):  # noqa: ANN001
+    def fake_run_command(command, *, cwd, timeout_seconds, input_payload=None, env=None):  # noqa: ANN001
+        """Simulate the command outcomes required by the fixture."""
         command_text = " ".join(str(part) for part in command)
         if "speckit_gate_status.py" in command_text:
             return speckit_implement_step.CommandResult(0, json.dumps({"ok": True}), "", False, [str(part) for part in command], timeout_seconds)
@@ -1193,6 +1199,7 @@ def test_ensure_implement_branch_creates_branch_from_main(monkeypatch, tmp_path:
     calls: list[list[str]] = []
 
     def fake_run_command(command, *, cwd, timeout_seconds, input_payload=None):
+        """Simulate the command outcomes required by the fixture."""
         del cwd, input_payload
         calls.append([str(part) for part in command])
         if command == ["git", "branch", "--show-current"]:
@@ -1245,6 +1252,7 @@ def test_ensure_implement_branch_requires_main(monkeypatch, tmp_path: Path) -> N
     calls: list[list[str]] = []
 
     def fake_run_command(command, *, cwd, timeout_seconds, input_payload=None):
+        """Simulate the command outcomes required by the fixture."""
         del cwd, input_payload
         calls.append([str(part) for part in command])
         if command == ["git", "branch", "--show-current"]:

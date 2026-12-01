@@ -29,7 +29,7 @@ EVENT_TO_PHASE: dict[str, str] = {
     "estimation_completed": "tasking",
     "tasking_completed": "tasking",
     "solution_approved": "tasking",
-    "analysis_completed": "tasking",
+    "analysis_completed": "analyze",
     "e2e_generated": "implement",
     "implementation_completed": "implement",
     "feature_closed": "closed",
@@ -50,8 +50,9 @@ PHASE_TRANSITIONS: dict[str, str] = {
     "specify": "plan",
     "research": "plan",
     "plan": "tasking",
-    "tasking": "implement",
-    "solution": "implement",
+    "tasking": "analyze",
+    "solution": "analyze",
+    "analyze": "implement",
     "implement": "closed",
 }
 PHASE_SEQUENCE: tuple[str, ...] = (
@@ -60,6 +61,7 @@ PHASE_SEQUENCE: tuple[str, ...] = (
     "plan",
     "tasking",
     "solution",
+    "analyze",
     "implement",
     "closed",
 )
@@ -169,10 +171,12 @@ _PIPELINE_LEDGER_MODULE: Any | None = None
 
 
 def _utc_now() -> datetime:
+    """Return the current time in UTC."""
     return datetime.now(timezone.utc)
 
 
 def _parse_utc_timestamp(value: Any) -> datetime | None:
+    """Parse a stored timestamp and normalize it to UTC."""
     if not isinstance(value, str) or not value:
         return None
     normalized = value[:-1] + "+00:00" if value.endswith("Z") else value
@@ -186,14 +190,17 @@ def _parse_utc_timestamp(value: Any) -> datetime | None:
 
 
 def _format_utc_timestamp(value: datetime) -> str:
+    """Format a UTC timestamp for a persisted record."""
     return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
 def _lock_file_path(feature_id: str, locks_dir: Path | str) -> Path:
+    """Return the pipeline lock path for a feature."""
     return Path(locks_dir).resolve() / f"{feature_id}.lock"
 
 
 def _load_lock_record(lock_path: Path) -> dict[str, Any] | None:
+    """Read the current lock record from disk."""
     if not lock_path.exists():
         return None
     try:
@@ -206,6 +213,7 @@ def _load_lock_record(lock_path: Path) -> dict[str, Any] | None:
 
 
 def _is_stale_lock(record: Mapping[str, Any], now_utc: datetime) -> bool:
+    """Determine whether a lock has expired."""
     if bool(record.get("invalid", False)):
         return True
     expires_at = _parse_utc_timestamp(record.get("expires_at_utc"))
@@ -215,11 +223,13 @@ def _is_stale_lock(record: Mapping[str, Any], now_utc: datetime) -> bool:
 
 
 def _write_lock_record(lock_path: Path, record: Mapping[str, Any]) -> None:
+    """Persist a pipeline lock record."""
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     lock_path.write_text(json.dumps(record, sort_keys=True), encoding="utf-8")
 
 
 def _load_pipeline_ledger_module() -> Any:
+    """Load the pipeline ledger module from the repository."""
     global _PIPELINE_LEDGER_MODULE
     if _PIPELINE_LEDGER_MODULE is not None:
         return _PIPELINE_LEDGER_MODULE

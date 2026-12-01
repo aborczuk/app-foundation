@@ -20,14 +20,14 @@ Examples:
 4. For runner-owned generative routes, require runner-adapter execution. For command-agent-owned routes, execute the returned direct command workflow in the current agent with its feature ID, phase, and correlation ID. Treat `direct_command_required` as a handoff to execute, not a terminal failure.
 5. Validate artifacts and contracts before any completion event append.
 6. Emit success event and next-step handoff only after validation succeeds.
-7. After the command's finalize helper writes its runtime result, call the driver with `--feature-id <feature_id> --phase <phase> --complete-command <correlation_id> --json`. This reuses the driver's artifact validation and event append path. After success, call the driver without a phase override and continue until completion or an actual gate requires human input.
+7. Once the command's finalize helper writes its runtime result or analysis saves `analysis.md`, submit it with `--feature-id <feature_id> --phase <phase> --complete-command <correlation_id> --json`. For `/speckit.implement`, run its final task gate. The gate records `implementation_completed` after acceptance passes, so resume directly from the ledger. After either completion path succeeds, call the driver without a phase override and continue until completion or an actual gate requires human input.
 
 ## Guidance
 
 - Keep this command as a trigger contract, not a procedure script.
 - Route phase execution through `scripts/pipeline_driver.py` and manifest-owned driver metadata.
 - Allow direct reruns for current/earlier phases; block forward progression beyond latest allowed phase.
-- Keep event emission driver-owned and idempotent.
+- Use the driver to submit artifact-based completion events and the implementation task gate to record `implementation_completed`. Both paths are idempotent.
 - Return deterministic blocked/error payloads with explicit reason codes when validation or routing fails.
 
 ## Behavior rules

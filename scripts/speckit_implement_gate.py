@@ -8,6 +8,8 @@ import json
 import re
 import subprocess
 import sys
+import tempfile
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any, Sequence
 
@@ -25,10 +27,12 @@ IMPLEMENTATION_PHASE_NAME = "implement"
 
 
 def _nonempty_string(value: Any) -> bool:
+    """Check whether a value contains non-whitespace text."""
     return isinstance(value, str) and value.strip() != ""
 
 
 def _string_list(value: Any, allow_empty: bool = False) -> bool:
+    """Check the shape of a list of strings."""
     if not isinstance(value, list):
         return False
     if not allow_empty and len(value) == 0:
@@ -37,6 +41,7 @@ def _string_list(value: Any, allow_empty: bool = False) -> bool:
 
 
 def _json_print(payload: dict[str, Any], as_json: bool) -> None:
+    """Write a JSON payload for the CLI caller."""
     if as_json:
         print(json.dumps(payload, indent=2, sort_keys=True))
         return
@@ -48,11 +53,13 @@ def _json_print(payload: dict[str, Any], as_json: bool) -> None:
 
 
 def _exit_payload(ok: bool, payload: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+    """Emit a gate result and return its exit status."""
     payload["ok"] = ok
     return (0 if ok else 2, payload)
 
 
 def _find_task_in_text(tasks_content: str, task_id: str) -> bool:
+    """Find a task entry in the supplied text."""
     pattern = re.compile(rf"^\s*-\s*\[[ xX]\]\s+{re.escape(task_id)}\b")
     for line in tasks_content.splitlines():
         if pattern.match(line):
@@ -61,6 +68,7 @@ def _find_task_in_text(tasks_content: str, task_id: str) -> bool:
 
 
 def _find_task_in_tasks_file(tasks_file: Path, task_id: str) -> bool:
+    """Find a task entry in a tasks file."""
     return _find_task_in_text(tasks_file.read_text(encoding="utf-8"), task_id)
 
 
@@ -135,6 +143,7 @@ def _task_preflight(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
 
 
 def _validate_test_runs(data: dict[str, Any], reasons: list[str], warnings: list[str]) -> None:
+    """Validate task evidence describing test runs."""
     test_runs = data.get("test_runs")
     legacy_test_commands = data.get("test_commands")
 
@@ -165,6 +174,7 @@ def _validate_test_runs(data: dict[str, Any], reasons: list[str], warnings: list
 
 
 def _offline_qa_payload(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
+    """Load the persisted offline QA evidence."""
     payload_path = Path(args.payload_file).resolve()
     reasons: list[str] = []
     warnings: list[str] = []
@@ -221,6 +231,7 @@ def _offline_qa_payload(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
 
 
 def _validate_task_evidence(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
+    """Check whether the task has the evidence required for closeout."""
     reasons: list[str] = []
     task_kind = args.task_kind
 
@@ -269,6 +280,7 @@ def _validate_task_evidence(args: argparse.Namespace) -> tuple[int, dict[str, An
 
 
 def _find_phase_window(tasks_file: Path, phase_name: str) -> tuple[int, int] | None:
+    """Locate the phase containing the requested task."""
     lines = tasks_file.read_text(encoding="utf-8").splitlines()
     start_idx: int | None = None
     normalized_target = phase_name.strip().lower()
@@ -321,6 +333,7 @@ def _find_phase_window_for_task_id(tasks_file: Path, task_id: str) -> tuple[int,
 
 
 def _count_open_tasks(lines: list[str]) -> list[str]:
+    """Count task entries that remain unchecked."""
     open_task_ids: list[str] = []
     for line in lines:
         match = TASK_LINE_RE.match(line)
@@ -332,6 +345,7 @@ def _count_open_tasks(lines: list[str]) -> list[str]:
 
 
 def _find_matching_e2e_scripts(repo_root: Path, feature_dir: Path) -> list[str]:
+    """Find feature-specific end-to-end test scripts."""
     scripts_dir = repo_root / "scripts"
     feature_name = feature_dir.name
     normalized = feature_name.replace("-", "_")
@@ -387,13 +401,68 @@ def _task_ledger_phase_state(
     }
 
 
+def _run_story_acceptance(
+    repo_root: Path, feature_dir: Path, *, story_id: int | None = None,
+) -> dict[str, Any]:
+    """Require passing pytest cases from one story or the complete acceptance suite."""
+    tasks_file = feature_dir / "tasks.md"
+    if not tasks_file.is_file():
+        return {"ok": False, "missing_files": [str(tasks_file)]}
+
+    story_ids: set[int] = set()
+    for name in ("spec.md", "tasks.md") if story_id is None else ():
+        document = feature_dir / name
+        if not document.is_file():
+            continue
+        for line in document.read_text(encoding="utf-8").splitlines():
+            heading = re.match(r"^#{2,3}\s+(?:Phase \d+:\s+)?User Story (\d+)\b", line, re.I)
+            if heading:
+                story_ids.add(int(heading[1]))
+            if name == "tasks.md" and TASK_LINE_RE.match(line):
+                story_ids.update(int(tag) for tag in re.findall(r"\[US(\d+)\]", line))
+
+    acceptance_dir = feature_dir / ".speckit" / "acceptance-tests"
+    if story_id is None:
+        suites = sorted({acceptance_dir / f"story-{number}.py" for number in story_ids}
+                        | set(acceptance_dir.glob("story-*.py")))
+    else:
+        suites = [acceptance_dir / f"story-{story_id}.py"]
+    missing = [str(path) for path in suites if not path.is_file()]
+    if missing or not suites:
+        return {"ok": not missing, "missing_files": missing, "suites": len(suites)}
+
+    with tempfile.TemporaryDirectory(prefix="speckit-acceptance-") as tmp:
+        report = Path(tmp) / "pytest.xml"
+        run = subprocess.run(
+            [sys.executable, str(repo_root / "scripts" / "pytest_guard.py"), "run", "--",
+             f"--rootdir={repo_root}", f"--junitxml={report}", "-o", "junit_family=xunit1",
+             *(str(path) for path in suites)],
+            cwd=repo_root, capture_output=True, text=True, check=False,
+        )
+        passed: set[Path] = set()
+        skipped = False
+        if report.is_file():
+            for case in ET.parse(report).iter("testcase"):
+                filename = case.get("file")
+                if case.find("skipped") is not None:
+                    skipped = True
+                elif filename and case.find("failure") is None and case.find("error") is None:
+                    passed.add((repo_root / filename).resolve())
+        incomplete = [str(path) for path in suites if path.resolve() not in passed]
+        return {"ok": run.returncode == 0 and not skipped and not incomplete,
+                "incomplete_suites": incomplete, "suites": len(suites),
+                "suite_paths": [str(path) for path in suites],
+                "pytest_summary": (run.stdout or run.stderr).strip(), "skipped": skipped}
+
+
 def _emit_implementation_completed_once(
     repo_root: Path,
     *,
+    feature_dir: Path,
     feature_id: str,
     actor: str,
-) -> tuple[bool, str]:
-    """Append implementation_completed once for a feature."""
+) -> tuple[bool, str, dict[str, Any] | None]:
+    """Append implementation_completed only after final story acceptance passes."""
     ledger_path = repo_root / ".speckit" / "pipeline-ledger.jsonl"
     assert_result = subprocess.run(
         [
@@ -411,7 +480,11 @@ def _emit_implementation_completed_once(
         text=True,
     )
     if assert_result.returncode == 0:
-        return True, "already_recorded"
+        return True, "already_recorded", None
+
+    acceptance = _run_story_acceptance(repo_root, feature_dir)
+    if not acceptance["ok"]:
+        return False, "final_story_acceptance_failed", acceptance
 
     append_result = subprocess.run(
         [
@@ -433,8 +506,8 @@ def _emit_implementation_completed_once(
         text=True,
     )
     if append_result.returncode != 0:
-        return False, "implementation_completed_append_failed"
-    return True, "emitted"
+        return False, "implementation_completed_append_failed", acceptance
+    return True, "emitted", acceptance
 
 
 def _phase_gate(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
@@ -445,6 +518,7 @@ def _phase_gate(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
     feature_id = feature_dir.name.split("-", 1)[0]
     reasons: list[str] = []
     implementation_completed_state = "not_applicable"
+    acceptance = None
 
     if not feature_dir.exists():
         reasons.append("missing_feature_dir")
@@ -479,8 +553,9 @@ def _phase_gate(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
         if open_task_ids:
             implementation_completed_state = "continue_open_tasks"
         else:
-            emitted, implementation_completed_state = _emit_implementation_completed_once(
+            emitted, implementation_completed_state, acceptance = _emit_implementation_completed_once(
                 repo_root,
+                feature_dir=feature_dir,
                 feature_id=feature_id,
                 actor="codex",
             )
@@ -496,11 +571,13 @@ def _phase_gate(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
         "continuation_task_id": continuation_task_id,
         "reasons": reasons,
         "implementation_completed_state": implementation_completed_state,
+        "final_story_acceptance": acceptance,
     }
     return _exit_payload(len(reasons) == 0, payload)
 
 
 def _build_parser() -> argparse.ArgumentParser:
+    """Build the implementation gate command-line interface."""
     parser = argparse.ArgumentParser(description=__doc__)
     subparsers = parser.add_subparsers(dest="subcommand", required=True)
 

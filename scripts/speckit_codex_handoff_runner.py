@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
@@ -155,7 +156,7 @@ def _build_prompt(
     qa_feedback: Mapping[str, Any] | None,
     retry_index: int,
 ) -> str:
-    """Build the Codex prompt for a single speckit action."""
+    """Build the Codex prompt for a task or a story's ordered task batch."""
     handoff = _normalize_handoff(payload)
 
     feature_id = _string(payload.get("feature_id"))
@@ -180,10 +181,20 @@ def _build_prompt(
         "Make the requested repository change with Codex.\n"
         "This is an internal handoff execution, not a Speckit command request.\n"
         "Do not invoke Codex skills, slash commands, pipeline_driver.py, or speckit step scripts.\n"
-        "Edit only the explicit artifact paths from the handoff payload.\n"
+        "Use the handoff scope to limit repository edits.\n"
     )
     if instructions:
-        prompt += f"Requested instructions:\n{instructions}\n\n"
+        prompt += f"Edit only the explicit artifact paths from the handoff payload.\nRequested instructions:\n{instructions}\n\n"
+    elif payload.get("story_tasks"):
+        prompt += (
+            f"Implement User Story {payload['story_id']} by completing these tasks in order: "
+            f"{', '.join(payload['story_tasks'])}.\n"
+            "Read each task's requirements and update its code and focused regression tests.\n"
+            "Complete the story acceptance suite before returning. Leave task checkboxes and terminal ledger events to the wrapper.\n"
+            "For Protocol V2 tasks (T050 and later), record discovery_completed, quality_guards_passed, "
+            "and functional_goal_achieved through scripts/task_ledger.py as you verify them.\n"
+            "Finish and verify each task before starting its dependents.\n\n"
+        )
     elif task_id:
         prompt += (
             "Implement the next registered task for this feature.\n"
@@ -196,7 +207,7 @@ def _build_prompt(
     else:
         prompt += "Use the handoff payload to make the requested repository change.\n\n"
     prompt += (
-        "Do not create a git commit. The wrapper will commit after you finish.\n"
+        "Do not create a git commit. The wrapper owns closeout and commits.\n"
         "Handoff payload:\n"
         f"{handoff_json}\n"
     )
@@ -213,7 +224,7 @@ def _build_prompt(
 
 
 def _run_codex_exec(prompt: str, repo_root: Path, *, resume_session: bool = False) -> tuple[int, str, str, str]:
-    """Execute Codex and return its exit code, streams, and last message."""
+    """Run Codex in a private home shared by handoffs within one implement dispatch."""
     codex_bin = shutil.which("codex")
     if not codex_bin:
         raise ValueError("codex_not_found")
@@ -223,17 +234,19 @@ def _run_codex_exec(prompt: str, repo_root: Path, *, resume_session: bool = Fals
 
     source_home = _source_codex_home()
     try:
-        with tempfile.TemporaryDirectory(prefix="speckit-codex-home-") as codex_home_raw:
+        session_home = os.environ.get("SPECKIT_IMPLEMENT_CODEX_HOME")
+        home_context = nullcontext(session_home) if session_home else tempfile.TemporaryDirectory(
+            prefix="speckit-codex-home-"
+        )
+        with home_context as codex_home_raw:
             codex_home = Path(codex_home_raw)
-            _copy_codex_home(source_home, codex_home)
-            command = [codex_bin, "exec"]
+            if not resume_session or not session_home:
+                _copy_codex_home(source_home, codex_home)
+            command = [codex_bin, "exec", "--sandbox", "workspace-write"]
             if resume_session:
                 command.extend(["resume", "--last"])
             command.extend(
                 [
-                    "--full-auto",
-                    "--cd",
-                    str(repo_root),
                     "--output-last-message",
                     str(last_message_path),
                     "-",
@@ -327,7 +340,7 @@ def run_codex_handoff(
     *,
     repo_root: Path | None = None,
 ) -> dict[str, Any]:
-    """Run the local Codex handoff and commit the resulting task changes."""
+    """Run a local Codex handoff, deferring story commits to closeout."""
     if not isinstance(payload, Mapping):
         raise ValueError("payload must be a mapping")
 
@@ -475,7 +488,10 @@ def run_codex_handoff(
 
     commit_message = f"speckit implement {feature_id} {task_id} attempt {task_attempt}"
     try:
-        commit_sha, changed_files = _stage_and_commit(repo_root, commit_message)
+        if payload.get("story_tasks"):
+            commit_sha, changed_files = None, []
+        else:
+            commit_sha, changed_files = _stage_and_commit(repo_root, commit_message)
     except ValueError as exc:
         reason = str(exc) or "git_commit_failed"
         return _attach_runner_log(

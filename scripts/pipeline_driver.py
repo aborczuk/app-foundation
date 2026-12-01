@@ -27,6 +27,7 @@ VALID_PIPELINE_PHASE_SEQUENCE = (
     "plan",
     "tasking",
     "solution",
+    "analyze",
     "implement",
     "closed",
 )
@@ -190,11 +191,21 @@ def _prepare_generative_handoff(
 ) -> dict[str, Any]:
     """Populate known artifact paths for command-doc driven generative phases."""
     prepared = dict(handoff)
-    if command_id not in {"speckit.plan", "speckit.tasking"}:
+    if command_id not in {"speckit.plan", "speckit.tasking", "speckit.analyze"}:
         return prepared
 
     feature_dir = _resolve_feature_dir(feature_id)
     if feature_dir is None:
+        return prepared
+
+    if command_id == "speckit.analyze":
+        inputs = [feature_dir / "spec.md", feature_dir / "tasks.md"]
+        if (plan_file := feature_dir / "plan.md").is_file():
+            inputs.append(plan_file)
+        prepared["required_inputs"] = [str(path) for path in inputs]
+        prepared["output_template_path"] = str(feature_dir / "analysis.md")
+        prepared["completion_marker"] = "## Specification Analysis Report"
+        prepared["correlation_id"] = correlation_id
         return prepared
 
     if command_id == "speckit.tasking":
@@ -222,8 +233,9 @@ def _block_command_agent_owned_route(
     phase: str,
     correlation_id: str,
 ) -> dict[str, Any]:
-    """Return a deterministic block for routes that must run through the command agent."""
+    """Return the direct command and resolved feature scope for the current agent."""
     direct_command = f"/{command_id}"
+    feature_dir = _resolve_feature_dir(feature_id)
     return {
         "schema_version": "1.0.0",
         "ok": False,
@@ -235,6 +247,7 @@ def _block_command_agent_owned_route(
         "next_phase": phase,
         "debug_path": None,
         "feature_id": feature_id,
+        "feature_dir": str(feature_dir) if feature_dir is not None else None,
         "command_id": command_id,
         "direct_command": direct_command,
     }
@@ -257,7 +270,10 @@ def load_generated_step_result(*, phase: str, correlation_id: str) -> dict[str, 
 def load_command_agent_completion(
     *, feature_id: str, phase: str, correlation_id: str
 ) -> dict[str, Any]:
-    """Load a finalized envelope bound to this feature and original dispatch."""
+    """Load finalized command evidence for this feature and original dispatch."""
+    if phase == "analyze":
+        return _complete_analysis(feature_id=feature_id, correlation_id=correlation_id)
+
     payload = load_generated_step_result(phase=phase, correlation_id=correlation_id)
     result_path = REPO_ROOT / ".speckit" / "runtime" / phase / f"{correlation_id}.json"
     try:
@@ -283,6 +299,46 @@ def load_command_agent_completion(
             "validation_error": str(exc),
         }
     return payload
+
+
+def _complete_analysis(*, feature_id: str, correlation_id: str) -> dict[str, Any]:
+    """Read the current command agent's report and request completion only on a pass."""
+    feature_dir = _resolve_feature_dir(feature_id)
+    report_path = feature_dir / "analysis.md" if feature_dir else None
+    result: dict[str, Any] = {
+        "schema_version": "1.0.0",
+        "ok": False,
+        "exit_code": 1,
+        "correlation_id": correlation_id,
+        "gate": "analysis",
+        "reasons": ["analysis_report_missing"],
+        "error_code": None,
+        "next_phase": "analyze",
+        "debug_path": str(report_path) if report_path else None,
+    }
+    if feature_dir is None or report_path is None or not report_path.is_file():
+        return result
+    try:
+        inputs = (feature_dir / name for name in ("spec.md", "tasks.md", "plan.md"))
+        if any(path.is_file() and path.stat().st_mtime_ns > report_path.stat().st_mtime_ns for path in inputs):
+            return {**result, "reasons": ["analysis_report_stale"]}
+        report = report_path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return {**result, "reasons": ["analysis_report_unreadable"]}
+    metrics = re.search(r"^## Metrics[ \t]*\n(.*?)(?=^## |\Z)", report, re.MULTILINE | re.DOTALL)
+    counts = re.findall(r"^- Critical Issues Count:[ \t]*(\d+)[ \t]*$", metrics[1], re.MULTILINE) if metrics else []
+    if len(counts) != 1:
+        return {**result, "reasons": ["analysis_critical_count_missing_or_invalid"]}
+    if int(counts[0]) != 0:
+        return {**result, "reasons": ["analysis_critical_findings"], "critical_count": int(counts[0])}
+    return {
+        **result,
+        "ok": True,
+        "exit_code": 0,
+        "reasons": [],
+        "next_phase": "implement",
+        "pipeline_event_request": {"event": "analysis_completed", "fields": {"critical_count": 0}},
+    }
 
 
 def _next_routing_skip_event(phase_state: Mapping[str, Any]) -> dict[str, Any] | None:
@@ -2181,7 +2237,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                         "ok": True,
                         "artifact_path": str(artifact_path),
                     }
-                elif mapping.get("command_id") in {"speckit.plan", "speckit.tasking", "speckit.solution"}:
+                elif mapping.get("command_id") in {"speckit.plan", "speckit.tasking", "speckit.solution", "speckit.analyze"}:
                     missing_request_code = f"{effective_phase}_event_request_missing"
                     step_result = {
                         "schema_version": "1.0.0",

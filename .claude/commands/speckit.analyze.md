@@ -21,7 +21,7 @@ You **MUST** consider the user input before proceeding (if not empty).
 
 ## Goal
 
-Identify inconsistencies, duplications, ambiguities, and underspecified items across the three core artifacts (`spec.md`, `plan.md`, `tasks.md`) before implementation. This command MUST run only after `/speckit.solution` has successfully produced a complete `tasks.md`.
+Identify inconsistencies, duplications, ambiguities, and underspecified items across `spec.md`, `plan.md`, and `tasks.md` after tasking has completed and before implementation begins.
 
 ## Operating Constraints
 
@@ -33,7 +33,7 @@ Identify inconsistencies, duplications, ambiguities, and underspecified items ac
 
 ### 1. Initialize Analysis Context
 
-Run `.specify/scripts/python/check_prerequisites.py --json --require-tasks --include-tasks` once from repo root and parse JSON for FEATURE_DIR and AVAILABLE_DOCS. Derive absolute paths:
+Use the feature directory supplied by the pipeline driver when dispatched by `/speckit.run`. For a standalone invocation, run `.specify/scripts/python/check_prerequisites.py --json --require-tasks --include-tasks` once from the repository root. Derive absolute paths:
 
 - SPEC = FEATURE_DIR/spec.md
 - PLAN = FEATURE_DIR/plan.md (optional when `spec.md` routes `plan_profile = skip`)
@@ -224,14 +224,14 @@ Write a Markdown report to `FEATURE_DIR/analysis.md` with the following structur
 
 **Unmapped Tasks:** (if any)
 
-**Metrics:**
+## Metrics
 
 - Total Requirements
 - Total Tasks
 - Coverage % (requirements with >=1 task)
 - Ambiguity Count
 - Duplication Count
-- Critical Issues Count
+- Critical Issues Count as a line in `## Metrics` with the form `- Critical Issues Count: N`, where `N` is the number of critical findings
 
 ### 7. Provide Next Actions
 
@@ -241,12 +241,12 @@ At end of report, output a concise Next Actions block:
 - If only LOW/MEDIUM: User may proceed, but provide improvement suggestions
 - Provide explicit command suggestions: e.g., "Run /speckit.specify with refinement", "Run /speckit.plan to adjust architecture", "Manually edit tasks.md to add coverage for 'performance-metrics'"
 
-### 8. Emit pipeline event
+### 8. Complete analysis
 
-Emit `analysis_completed` to `.speckit/pipeline-ledger.jsonl`:
-```json
-{"event": "analysis_completed", "feature_id": "NNN", "phase": "solution", "critical_count": N, "actor": "<agent-id>", "timestamp_utc": "..."}
-```
+Save `analysis.md` and return to the `speckit.run` continuation loop. The report is the persisted result.
+For standalone analysis, dispatch `--phase analyze` first to obtain a correlation ID, then submit it with
+`uv run --no-sync python scripts/pipeline_driver.py --feature-id <feature_id> --phase analyze --complete-command <correlation_id> --json`.
+The driver reads the report and records `analysis_completed` only when the critical count is zero.
 
 ### 9. Offer Remediation
 

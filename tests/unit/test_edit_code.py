@@ -136,7 +136,7 @@ def test_sync_validates_and_commits_without_refresh_or_push(monkeypatch) -> None
         "git",
         "status",
         "--porcelain",
-        "--untracked-files=normal",
+        "--untracked-files=all",
     ]
     assert calls[1]["cmd"][:7] == [
         "uv",
@@ -215,7 +215,7 @@ def test_sync_skips_when_paths_are_clean(monkeypatch, capsys) -> None:
         "git",
         "status",
         "--porcelain",
-        "--untracked-files=normal",
+        "--untracked-files=all",
     ]
     assert len(calls) == 1
 
@@ -372,7 +372,7 @@ def test_validate_changed_only_limits_lint_and_type_checks(monkeypatch, capsys) 
         "git",
         "status",
         "--porcelain",
-        "--untracked-files=normal",
+        "--untracked-files=all",
         "--",
         "scripts/read_code.py",
         "AGENTS.md",
