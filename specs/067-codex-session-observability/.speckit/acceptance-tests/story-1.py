@@ -4,6 +4,8 @@ import asyncio
 import base64
 import json
 import os
+from collections import Counter
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
@@ -12,13 +14,23 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[4]
 SESSIONS = [
-    (
+    pytest.param(
         "01a23201-32d0-72d0-8122-ec4d332a9ebe",
-        {"85bbe252af754c941e3f54e49f5d2600", "8635b804e863b41eb391219f7f124f94"},
+        {
+            "01a23201-3796-7501-a6e1-c697073f7f8e": "85bbe252af754c941e3f54e49f5d2600",
+            "01a23202-20b9-7670-ba5a-29bb7338ec3a": "8635b804e863b41eb391219f7f124f94",
+        },
+        "synthetic-067-cli",
+        id="cli",
     ),
-    (
+    pytest.param(
         "01a23211-affa-77d0-915c-e365809aa055",
-        {"52609b64c3733967bcea388c5e13fd5a", "5ecb48dd8d11372dfcd53e0591a117ea"},
+        {
+            "01a23211-b301-7d73-8aca-6ffcab20e05c": "52609b64c3733967bcea388c5e13fd5a",
+            "01a23212-54f6-7b21-b589-cb2af9f932fd": "5ecb48dd8d11372dfcd53e0591a117ea",
+        },
+        "067-DESKTOP-SYNTHETIC",
+        id="desktop",
     ),
 ]
 
@@ -44,37 +56,119 @@ def observations(session_id: str) -> list[dict]:
     return data["data"]
 
 
-@pytest.mark.parametrize(("session_id", "trace_ids"), SESSIONS)
-def test_synthetic_sessions_have_two_distinct_turns(session_id: str, trace_ids: set[str]) -> None:
-    """Both clients retain their two turns, model calls, shell calls and MCP details."""
+def source_turns(session_id: str) -> dict[str, list[dict]]:
+    """Load only the designated synthetic session and match its export receipt."""
+    codex_home = Path(os.environ.get("CODEX_HOME", str(Path.home() / ".codex")))
+    rollout, = (codex_home / "sessions").glob(f"*/*/*/rollout-*{session_id}.jsonl")
+    turns = {}
+    current = None
+    for line in rollout.read_text().splitlines():
+        row = json.loads(line)
+        kind = row["payload"].get("type")
+        if kind == "task_started":
+            current = row["payload"]["turn_id"]
+            turns[current] = []
+        if current is not None:
+            turns[current].append(row)
+        if kind == "task_complete":
+            assert row["payload"]["turn_id"] == current
+            current = None
+    assert rollout.with_suffix(".jsonl.langfuse").read_text().splitlines() == list(turns)
+    return turns
+
+
+def milliseconds(value: str) -> int:
+    """Convert a source or API timestamp to integer milliseconds."""
+    return round(datetime.fromisoformat(value).timestamp() * 1000)
+
+
+def source_usage(payload: dict) -> tuple[int, ...]:
+    """Express source token counts in Langfuse's five usage buckets."""
+    usage = payload["info"]["last_token_usage"]
+    return (
+        usage["input_tokens"] - usage["cached_input_tokens"],
+        usage["output_tokens"] - usage["reasoning_output_tokens"],
+        usage["total_tokens"],
+        usage["cached_input_tokens"],
+        usage["reasoning_output_tokens"],
+    )
+
+
+def assert_model_fields(events: list[dict], models: list[dict], turn: dict) -> None:
+    """Compare model identity, model I/O, usage, and emitted reasoning summaries."""
+    context, = [event["payload"] for event in events if event["type"] == "turn_context"]
+    assert models and {row["model"] for row in models} == {context["model"]}
+    usage_fields = ("input", "output", "total", "input_cached_tokens", "output_reasoning_tokens")
+    assert Counter(tuple(row["usageDetails"][field] for field in usage_fields) for row in models) == Counter(
+        source_usage(event["payload"])
+        for event in events
+        if event["payload"].get("type") == "token_count" and event["payload"].get("info")
+    )
+    outputs = [json.loads(row["output"]) for row in models]
+    assert any(output.get("content") == turn["output"] for output in outputs)
+    summaries = [part for event in events if event["payload"].get("type") == "reasoning"
+                 for part in event["payload"].get("summary", [])]
+    assert [json.loads(output["reasoning"]) for output in outputs if output.get("reasoning")] == summaries
+    for row in models:
+        messages = json.loads(row["input"])
+        assert messages
+        if turn["input"] is not None:
+            assert {"role": "user", "content": turn["input"]} in messages
+
+
+def assert_tool_fields(events: list[dict], rows: list[dict]) -> None:
+    """Match shell dispatch payloads and native MCP payloads and timestamps."""
+    shell_calls = [event for event in events if event["payload"].get("type") == "custom_tool_call"
+                   and event["payload"]["name"] == "exec"]
+    tool_outputs = {event["payload"]["call_id"]: event for event in events
+                    if event["payload"].get("type") == "custom_tool_call_output"}
+    shell_rows = [row for row in rows if row["name"] == "exec"]
+    assert len(shell_rows) == len(shell_calls)
+    for call in shell_calls:
+        source = call["payload"]
+        response = tool_outputs[source["call_id"]]
+        stored, = [row for row in shell_rows if row["input"] == source["input"]]
+        assert json.loads(stored["output"]) == response["payload"]["output"]
+        assert milliseconds(stored["startTime"]) == milliseconds(call["timestamp"])
+        assert milliseconds(stored["endTime"]) == milliseconds(response["timestamp"])
+    for event in events:
+        payload = event["payload"]
+        if payload.get("type") != "item_completed" or payload["item"]["type"] != "McpToolCall":
+            continue
+        item = payload["item"]
+        stored, = [row for row in rows if row["name"] == f"{item['server']}.{item['tool']}"
+                   and milliseconds(row["startTime"]) == payload["started_at_ms"]]
+        assert json.loads(stored["input"]) == item["arguments"]
+        assert json.loads(stored["output"]) == item["result"]
+        assert milliseconds(stored["endTime"]) == payload["completed_at_ms"]
+        assert item["status"] == "completed" and stored["level"] == "DEFAULT"
+
+
+@pytest.mark.parametrize(("session_id", "trace_ids", "shell_marker"), SESSIONS)
+def test_synthetic_session_matches_source(session_id: str, trace_ids: dict[str, str], shell_marker: str) -> None:
+    """Both clients preserve exactly the initial and resumed synthetic turns."""
+    turns = source_turns(session_id)
     rows = observations(session_id)
-    turns = [row for row in rows if row["name"] == "Codex Turn"]
-    assert len(turns) == 2
-    assert {row["traceId"] for row in turns} == trace_ids
-    for trace_id in trace_ids:
-        trace_rows = [row for row in rows if row["traceId"] == trace_id]
-        assert any(row["name"] == "LLM" and row.get("modelId") for row in trace_rows)
-        assert any(row.get("input") for row in trace_rows)
-        assert any(row.get("output") for row in trace_rows)
-        assert all(row.get("startTime") and row.get("endTime") for row in trace_rows)
-    assert any(row["name"] == "exec" and row.get("input") and row.get("output") for row in rows)
-    assert any(row["name"] == "semble.search" and row.get("input") and row.get("output") for row in rows)
-
-
-def test_remaining_live_acceptance() -> None:
-    """Keep the story red until field coverage and failure routing are verified."""
-    pytest.fail("T004 still requires full field coverage and live failure-routing checks")
-
-
-@pytest.mark.parametrize(("session_id", "trace_ids"), SESSIONS)
-def test_model_usage_recorded(session_id: str, trace_ids: set[str]) -> None:
-    """Each synthetic trace exposes model token usage from its LLM observations."""
-    rows = observations(session_id)
-    for trace_id in trace_ids:
-        assert any(
-            row["traceId"] == trace_id and row["name"] == "LLM" and row.get("usageDetails")
-            for row in rows
-        )
+    roots = [row for row in rows if row["name"] == "Codex Turn"]
+    assert list(turns) == list(trace_ids)
+    assert len(roots) == 2 and {row["traceId"] for row in roots} == set(trace_ids.values())
+    assert {row["traceId"] for row in rows} == set(trace_ids.values())
+    assert len({row["id"] for row in rows}) == len(rows)
+    assert any(row["name"] == "exec" and shell_marker in row["output"] for row in rows)
+    assert any(row["name"] == "semble.search" for row in rows)
+    for turn_id, trace_id in trace_ids.items():
+        events = turns[turn_id]
+        trace = [row for row in rows if row["traceId"] == trace_id]
+        root, = [row for row in roots if row["traceId"] == trace_id]
+        assert root["output"] == events[-1]["payload"]["last_agent_message"]
+        prompts = [part["text"] for event in events if event["payload"].get("type") == "item_completed"
+                   and event["payload"]["item"]["type"] == "UserMessage"
+                   for part in event["payload"]["item"]["content"] if part["type"] == "text"]
+        assert root["input"] == ("\n".join(prompts) if prompts else None)
+        for row in trace:
+            assert milliseconds(row["startTime"]) <= milliseconds(row["endTime"])
+        assert_model_fields(events, [row for row in trace if row["name"] == "LLM"], root)
+        assert_tool_fields(events, trace)
 
 
 async def live_turn(cwd: Path, env: dict[str, str], command_prefix: list[str]) -> tuple[str, list[dict]]:

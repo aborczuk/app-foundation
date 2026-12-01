@@ -125,9 +125,28 @@ Desktop sessions automatically. The live acceptance suite remains outstanding.
   and an unreachable loopback endpoint. The latter two faults used macOS
   process sandbox rules, leaving the shared profile and service available.
   `codex exec --json` omits hook completion events, so the acceptance test
-  reads the app-server protocol used by Desktop. The remaining T004 check is
-  the complete source field coverage comparison.
+  reads the app-server protocol used by Desktop.
 
-The deployment's separate synthetic ingestion and restore test does not prove
-Codex session capture. Complete T003 and the live checks in T004 before marking
-this story accepted.
+## Live story acceptance
+
+On December 1, 2026, the Story 1 suite passed all five checks in 9.04 seconds
+with zero skips. The guarded pytest log is `.speckit/test-logs/pytest-20261201T152628Z.log`.
+The suite compared the two synthetic sessions against the private observations
+API at `http://127.0.0.1:3000` and ran three new app-server routing failures.
+
+| Client | Codex turn ID | Private Langfuse trace ID |
+| --- | --- | --- |
+| CLI, initial | `01a23201-3796-7501-a6e1-c697073f7f8e` | `85bbe252af754c941e3f54e49f5d2600` |
+| CLI, resumed | `01a23202-20b9-7670-ba5a-29bb7338ec3a` | `8635b804e863b41eb391219f7f124f94` |
+| Desktop, initial | `01a23211-b301-7d73-8aca-6ffcab20e05c` | `52609b64c3733967bcea388c5e13fd5a` |
+| Desktop, resumed | `01a23212-54f6-7b21-b589-cb2af9f932fd` | `5ecb48dd8d11372dfcd53e0591a117ea` |
+
+| Field | Observed coverage |
+| --- | --- |
+| Session and turn identity | Each client retains exactly its initial and resumed traces under one session. The exporter receipts contain both exact Codex turn IDs and the stored observation IDs are unique. |
+| Prompt and response | Both CLI prompts match the rollout exactly at turn and model level. Both isolated Desktop rollouts lack a separate prompt event and their turn inputs are empty. The final response matches the rollout exactly on all four turns and appears in the model output. |
+| Model and token usage | The model name and five token buckets match all ten model calls, including cached input and reasoning output. |
+| Shell and MCP | The shell wrapper retains the exact input, returned payload and timestamps. MCP names, arguments, results and millisecond timestamps match the native records. The shell exit outcome is visible in the returned payload. |
+| Timing and reasoning | Every observation has ordered start and end timestamps. The Desktop resume retained the emitted reasoning summary. The other three turns emitted no summary. |
+| Attachments and subagents | These synthetic turns emitted neither field. Their end-to-end export coverage remains unverified. |
+| Failure routing | Missing profile, conflicting destination and unreachable loopback each produced a warning while the turn completed and left the private session query empty. |
