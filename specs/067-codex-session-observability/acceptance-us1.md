@@ -1,0 +1,25 @@
+# User story 1 acceptance evidence
+
+Status: **in progress; not accepted**. The capture readiness checkpoint has not
+passed for either client. No dashboard or benchmark acceptance is implied.
+
+## Capture checkpoint
+
+- Tested Codex CLI `0.171.0-alpha.13.2`, Node `v25.8.1`, and the official
+  Langfuse tracing plugin `0.4.3` with the private endpoint
+  `http://localhost:3000` supplied to the test process.
+- Synthetic CLI session `01a22ff2-1612-7aa2-baf4-4b46b95d05af` ran a shell
+  command and an MCP tool call and was resumed once. No corresponding trace
+  was found in the private project, so turn counts, model observations and
+  deduplication could not be verified. The reason for missing capture remains
+  unconfirmed.
+- A real Desktop session has not been tested. The available computer-use tool
+  denies access to the Codex app; a supported way to perform the Desktop check
+  is still needed.
+- The installed plugin defaults to Langfuse Cloud and allows project or
+  environment settings to override the destination. Global capture remains
+  disabled until private routing and conflicting destinations are handled.
+
+The deployment's separate synthetic ingestion and restore test does not prove
+Codex session capture. Complete T003 and the live checks in T004 before marking
+this story accepted.
