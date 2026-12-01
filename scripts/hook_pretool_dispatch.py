@@ -18,8 +18,6 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR.parent) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR.parent))
 
-from scripts import hook_edit_paths  # noqa: E402
-
 GUARD_SCRIPTS = (
     "hook_enforce_code_reads.py",
     "hook_enforce_pyright_guard.py",
@@ -162,13 +160,13 @@ def _load_module(script_path: Path) -> Any | None:
 
 def _extract_edit_sync_args(command: str) -> dict[str, str]:
     """Extract edit sync arguments from a shell command string."""
-    match = re.search(r"(?<!\\S)scripts/edit_code\\.py\\s+sync(?:\\s|$)", command)
+    match = re.search(r"(?<!\S)scripts/edit_code\.py\s+sync(?:\s|$)", command)
     if match is None:
         return {}
 
     args: dict[str, str] = {}
     for name in ("feature-id", "task-id", "tasks-file", "actor"):
-        value_match = re.search(rf"--{name}\\s+([^\\s]+)", command)
+        value_match = re.search(rf"--{name}\s+([^\s]+)", command)
         if value_match is not None:
             args[name] = value_match.group(1).strip("\"' ")
     return args
@@ -183,55 +181,6 @@ def _payload_looks_like_edit(payload: dict[str, Any]) -> bool:
     if not isinstance(tool_input, dict):
         return False
     return any(key in tool_input for key in ("file_path", "path", "file_paths", "paths", "content", "text"))
-
-
-def _direct_edit_requires_branch_guard(payload: dict[str, Any]) -> bool:
-    """Return true when a direct edit payload targets any branch-guarded path."""
-    changed_paths = hook_edit_paths.collect_changed_paths(payload, root=REPO_ROOT)
-    if not changed_paths:
-        return True
-    return bool(hook_edit_paths.direct_edit_branch_guard_paths(changed_paths, root=REPO_ROOT))
-
-
-def _current_branch() -> str:
-    """Return the current git branch name, or an empty string when unavailable."""
-    try:
-        import subprocess
-
-        result = subprocess.run(
-            ["git", "branch", "--show-current"],
-            cwd=REPO_ROOT,
-            check=False,
-            capture_output=True,
-            text=True,
-        )
-    except Exception:
-        return ""
-    return result.stdout.strip()
-
-
-def _branch_guard() -> str | None:
-    """Return a deny reason when code edits are attempted from a non-feature branch."""
-    branch = _current_branch()
-    if not branch:
-        return "Unable to determine the current git branch before edit sync."
-
-    common_module = _load_module(REPO_ROOT / ".specify" / "scripts" / "python" / "common.py")
-    if common_module is None:
-        return None
-
-    check_feature_branch = getattr(common_module, "check_feature_branch", None)
-    if not callable(check_feature_branch):
-        return None
-
-    try:
-        check_feature_branch(branch, True)
-    except SystemExit:
-        return (
-            f"Edit sync is blocked on branch '{branch}'. "
-            "Switch to the feature branch for the spec before editing."
-        )
-    return None
 
 
 def _task_start_guard(command: str) -> str | None:
@@ -313,17 +262,7 @@ def main() -> int:
 
     edit_sync_guard = _extract_edit_sync_args(command)
     if edit_sync_guard:
-        deny_reason = _branch_guard()
-        if deny_reason is not None:
-            _emit_deny(deny_reason)
-            return 0
         deny_reason = _task_start_guard(command)
-        if deny_reason is not None:
-            _emit_deny(deny_reason)
-            return 0
-
-    if edit_payload and _direct_edit_requires_branch_guard(payload):
-        deny_reason = _branch_guard()
         if deny_reason is not None:
             _emit_deny(deny_reason)
             return 0

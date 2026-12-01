@@ -10,7 +10,6 @@ from scripts import hook_pretool_dispatch
 
 def _run_hook(payload: dict[str, Any], monkeypatch, capsys) -> str:
     """Run the pretool dispatcher in-process and return its stdout payload."""
-    monkeypatch.setattr(hook_pretool_dispatch, "_branch_guard", lambda: "feature branch required")
     monkeypatch.setattr(hook_pretool_dispatch, "_worktree_guard", lambda command: None)
     monkeypatch.setattr(hook_pretool_dispatch, "_grep_guard", lambda command: None)
     monkeypatch.setattr(hook_pretool_dispatch, "_load_guard_main", lambda script_name: None)
@@ -70,8 +69,8 @@ def test_allows_governance_markdown_payload_on_non_feature_branch(monkeypatch, c
     assert stdout == ""
 
 
-def test_denies_non_exempt_markdown_payload_on_non_feature_branch(monkeypatch, capsys) -> None:
-    """The dispatcher should keep branch guards for Markdown outside the exempt folders."""
+def test_allows_other_markdown_payload_without_branch_check(monkeypatch, capsys) -> None:
+    """The dispatcher allows edits regardless of the target folder."""
     stdout = _run_hook(
         {
             "tool_name": "MultiEdit",
@@ -84,10 +83,7 @@ def test_denies_non_exempt_markdown_payload_on_non_feature_branch(monkeypatch, c
         capsys,
     )
 
-    assert stdout
-    decision = json.loads(stdout)["hookSpecificOutput"]
-    assert decision["permissionDecision"] == "deny"
-    assert "feature branch" in decision["permissionDecisionReason"]
+    assert stdout == ""
 
 
 def test_redacts_apply_patch_payload_before_delegated_guards(monkeypatch, capsys) -> None:
@@ -118,7 +114,6 @@ def test_redacts_apply_patch_payload_before_delegated_guards(monkeypatch, capsys
         "+sensitive patch body\n"
         "*** End Patch\n"
     )
-    monkeypatch.setattr(hook_pretool_dispatch, "_branch_guard", lambda: "feature branch required")
     monkeypatch.setattr(hook_pretool_dispatch, "_worktree_guard", lambda command: None)
     monkeypatch.setattr(hook_pretool_dispatch, "_grep_guard", lambda command: None)
     monkeypatch.setattr(hook_pretool_dispatch, "_load_guard_main", lambda script_name: guard_main)

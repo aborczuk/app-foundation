@@ -27,18 +27,16 @@ def _run_hook_in_process(
     payload: dict[str, Any],
     monkeypatch,
     capsys,
-    branch_reason: str | None = "feature branch required",
 ) -> str:
     """Run the dispatcher with monkeypatched guard seams for deterministic tests."""
-    monkeypatch.setattr(hook_pretool_dispatch, "_branch_guard", lambda: branch_reason)
     monkeypatch.setattr(hook_pretool_dispatch, "_load_guard_main", lambda script_name: None)
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
     assert hook_pretool_dispatch.main() == 0
     return capsys.readouterr().out.strip()
 
 
-def test_apply_patch_delete_file_payload_uses_branch_guard(monkeypatch, capsys) -> None:
-    """Delete-file apply_patch payloads should use the normal edit branch guard."""
+def test_apply_patch_delete_file_payload_has_no_branch_guard(monkeypatch, capsys) -> None:
+    """Delete-file edits do not require a feature branch."""
     stdout = _run_hook_in_process(
         {
             "tool_name": "apply_patch",
@@ -50,13 +48,10 @@ def test_apply_patch_delete_file_payload_uses_branch_guard(monkeypatch, capsys) 
         capsys,
     )
 
-    assert stdout
-    decision = json.loads(stdout)["hookSpecificOutput"]
-    assert decision["permissionDecision"] == "deny"
-    assert "feature branch" in decision["permissionDecisionReason"]
+    assert stdout == ""
 
 
-def test_denies_apply_patch_payload_on_non_feature_branch(monkeypatch, capsys) -> None:
+def test_allows_apply_patch_payload_without_branch_check(monkeypatch, capsys) -> None:
     """The dispatcher should treat apply_patch as a direct edit event."""
     stdout = _run_hook_in_process(
         {
@@ -69,13 +64,10 @@ def test_denies_apply_patch_payload_on_non_feature_branch(monkeypatch, capsys) -
         capsys,
     )
 
-    assert stdout
-    decision = json.loads(stdout)["hookSpecificOutput"]
-    assert decision["permissionDecision"] == "deny"
-    assert "feature branch" in decision["permissionDecisionReason"]
+    assert stdout == ""
 
 
-def test_denies_multiedit_payload_on_non_feature_branch(monkeypatch, capsys) -> None:
+def test_allows_multiedit_payload_without_branch_check(monkeypatch, capsys) -> None:
     """The dispatcher should treat MultiEdit as a direct edit event."""
     stdout = _run_hook_in_process(
         {
@@ -89,10 +81,20 @@ def test_denies_multiedit_payload_on_non_feature_branch(monkeypatch, capsys) -> 
         capsys,
     )
 
-    assert stdout
-    decision = json.loads(stdout)["hookSpecificOutput"]
-    assert decision["permissionDecision"] == "deny"
-    assert "feature branch" in decision["permissionDecisionReason"]
+    assert stdout == ""
+
+
+def test_sync_preserves_task_start_guard(monkeypatch, capsys) -> None:
+    """Feature task syncs still require the task start gate to pass."""
+    monkeypatch.setattr(hook_pretool_dispatch, "_task_start_guard", lambda command: "task gate denied")
+    stdout = _run_hook_in_process(
+        {"tool_name": "exec_command", "tool_input": {
+            "command": "uv run python scripts/edit_code.py sync --feature-id 067 --task-id T001"
+        }},
+        monkeypatch,
+        capsys,
+    )
+    assert json.loads(stdout)["hookSpecificOutput"]["permissionDecisionReason"] == "task gate denied"
 
 
 def test_denies_git_grep_with_repo_specific_guidance() -> None:
@@ -196,7 +198,6 @@ def test_apply_patch_cmd_payload_is_not_treated_as_shell_command(monkeypatch, ca
         },
         monkeypatch,
         capsys,
-        branch_reason=None,
     )
 
     assert stdout == ""
@@ -211,7 +212,6 @@ def test_apply_patch_payload_without_command_skips_code_read_guard(monkeypatch, 
         loaded_scripts.append(script_name)
         return lambda: 0
 
-    monkeypatch.setattr(hook_pretool_dispatch, "_branch_guard", lambda: None)
     monkeypatch.setattr(hook_pretool_dispatch, "_load_guard_main", fake_load_guard)
     monkeypatch.setattr(
         sys,

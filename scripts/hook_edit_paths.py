@@ -13,10 +13,6 @@ PATCH_FILE_PATTERN = re.compile(
     r"^\*\*\* (?P<op>Add|Update|Delete) File: (?P<path>.+)$",
     re.MULTILINE,
 )
-DIRECT_EDIT_BRANCH_EXEMPT_ROOTS = (Path("specs"),)
-DIRECT_EDIT_BRANCH_EXEMPT_MARKDOWN_ROOTS = (
-    Path("docs") / "governance",
-)
 
 
 def patch_changed_paths(patch: str) -> list[str]:
@@ -75,28 +71,3 @@ def python_paths(paths: Iterable[Path]) -> list[Path]:
     return [path for path in paths if path.suffix.lower() in PYTHON_SUFFIXES]
 
 
-def direct_edit_branch_guard_paths(paths: Iterable[Path], *, root: Path) -> list[Path]:
-    """Return direct-edit paths that must stay behind the feature-branch guard."""
-    return [path for path in paths if not is_branch_exempt_direct_edit_path(path, root=root)]
-
-
-def is_branch_exempt_direct_edit_path(path: Path, *, root: Path) -> bool:
-    """Return true for any spec path or Markdown governance documentation path."""
-    try:
-        relative_path = path.resolve().relative_to(root.resolve())
-    except ValueError:
-        return False
-
-    if any(
-        relative_path == exempt_root or exempt_root in relative_path.parents
-        for exempt_root in DIRECT_EDIT_BRANCH_EXEMPT_ROOTS
-    ):
-        return True
-
-    if path.suffix.lower() != ".md":
-        return False
-
-    return any(
-        relative_path == exempt_root or exempt_root in relative_path.parents
-        for exempt_root in DIRECT_EDIT_BRANCH_EXEMPT_MARKDOWN_ROOTS
-    )

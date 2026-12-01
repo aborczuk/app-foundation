@@ -123,21 +123,9 @@ Primary enforcement file:
 
 - [`scripts/hook_pretool_dispatch.py`](/Users/andreborczuk/app-foundation/scripts/hook_pretool_dispatch.py)
 
-This guard now runs before both shell-driven edit syncs and direct `Edit`/`Write`
-`MultiEdit`/`apply_patch` actions.
-
-It blocks branch-guarded edits until:
-
-- the current branch is a feature branch, validated through the existing branch helper
-- the edit sync has a feature/task pair that passes the existing task start gate
-
-Direct edit payloads now inspect the target paths first:
-
-- `specs/**` is exempt so feature artifacts can be created, updated, or removed before a feature branch exists
-- `docs/governance/**/*.md` is exempt for governance-document maintenance
-- other direct edits stay behind the feature-branch guard
-
-The hook reuses the existing spec-process checks instead of reimplementing them and keeps the path-policy logic in a shared helper.
+For edit sync commands carrying a feature/task pair, this guard checks the existing
+task start gate. It does not restrict direct edits or edit syncs by branch; the
+Speckit implementation workflow manages feature branches separately.
 
 ### 3. Type-check guard
 
