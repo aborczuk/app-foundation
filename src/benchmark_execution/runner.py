@@ -26,7 +26,8 @@ _JOB_NAME = "trial"
 _SHUTDOWN_GRACE_SECONDS = 10
 _EXPORT_TIMEOUT_SECONDS = 8.0
 _EXPORT_STATUS = re.compile(
-    rb"accepted|configuration_(?:missing|invalid)|bundle_invalid|trace_identity_missing|trace_response_invalid|"
+    rb"accepted|configuration_(?:missing|invalid|conflict|not_private)|bundle_invalid|trace_identity_missing|"
+    rb"trace_response_invalid|"
     rb"(?:trace|scores)_(?:http_[1-5][0-9]{2}|request_failed|partial_rejection)"
 )
 AttemptState = Literal["finished", "failed", "timeout"]

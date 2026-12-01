@@ -20,6 +20,10 @@
 <!-- speckit_implement_docs:entry_id=US2-T006:runbook -->
 - Run `python scripts/pytest_guard.py run -- specs/067-codex-session-observability/.speckit/acceptance-tests/story-2.py` to verify US2.
 
+
+<!-- speckit_implement_docs:entry_id=US3-T010:runbook -->
+- Run `python scripts/pytest_guard.py run -- specs/067-codex-session-observability/.speckit/acceptance-tests/story-3.py` to verify US3.
+
 ## Decision Log
 
 <!-- speckit_implement_docs:entry_id=T001:decision_log -->
@@ -33,3 +37,20 @@
 
 <!-- speckit_implement_docs:entry_id=US2-T006:decision_log -->
 - Closed T006, T007, T008, T009 using shared QA result offline-qa-t006-20261201T194050Z.
+
+
+<!-- speckit_implement_docs:entry_id=US3-T010:decision_log -->
+- Closed T010, T011, T012 using shared QA result offline-qa-t010-20261201T200319Z.
+
+## Open a benchmark comparison
+
+Run the 062 benchmark for both profiles with the same `--task`, `--output-dir`, and `--run-id`. For private ingestion, use `--export-langfuse` and set `LANGFUSE_BASE_URL` and `LANGFUSE_PRIVATE_BASE_URL` to the same loopback address. Load the project’s keys from the untracked local configuration. Node and the built private Codex tracing bundle supply tool timing. From an installed package, set `LANGFUSE_CODEX_BUNDLE` to the generated `dist/index.mjs` if the checkout-relative bundle is unavailable.
+
+```sh
+uv run --no-sync python -m benchmark_execution.comparison \
+  --output-dir "$BENCHMARK_OUTPUT" --run-id "$RUN_ID" --task price-total \
+  --control baseline --variant foundation \
+  --project-url http://127.0.0.1:3000/project/codex-sessions
+```
+
+Open the printed HTML path for side-by-side results. In Langfuse, select `harbor-benchmark` in the environment filter and use a `benchmark-profile:*` tag to find one profile. Open the `benchmark.task` observation for the captured prompt and response, and select a tool observation for its captured arguments and result. Each saved benchmark attempt keeps a local delivery receipt so retries send only the batches still awaiting acceptance. The [live acceptance evidence](acceptance-us3.md) includes both trace links and the exact saved comparison path.

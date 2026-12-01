@@ -2,6 +2,7 @@
 
 import json
 from decimal import Decimal
+from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
@@ -56,6 +57,58 @@ def _attributes(span: dict) -> dict:
     return {item["key"]: item["value"] for item in span["attributes"]}
 
 
+def test_export_attaches_codex_details_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep model and tool intervals on the benchmark trace without adding another usage total."""
+    from benchmark_execution.codex_timings import CodexInterval, CodexTimings, CodexTurn
+
+    first, _, second, _ = _connection(monkeypatch, (200, 202, 200, 202))
+    timings = CodexTimings(intervals=(
+        CodexInterval(kind="model", name="test-model", start_ms=_START // 1_000_000, duration_ms=100),
+        CodexInterval(kind="tool", name="mcp__semble__search", start_ms=_START // 1_000_000 + 100,
+                      duration_ms=65, input={"query": "total"}, output=["match"]),
+    ), turns=(CodexTurn(turn_id="turn", input="Fix the total", output="Fixed"),))
+    for _ in range(2):
+        langfuse_export.export_result(_settings(), _result(), _ROOT, _START, timings=timings)
+    payload = first.request.call_args.kwargs["body"]
+    assert payload == second.request.call_args.kwargs["body"]
+    root, agent, model, tool = json.loads(payload)["resourceSpans"][0]["scopeSpans"][0]["spans"]
+    assert {span["traceId"] for span in (root, agent, model, tool)} == {_TRACE}
+    assert model["parentSpanId"] == tool["parentSpanId"] == agent["spanId"]
+    assert [model["name"], tool["name"]] == ["model: test-model", "mcp__semble__search"]
+    assert int(tool["endTimeUnixNano"]) - int(tool["startTimeUnixNano"]) == 65_000_000
+    assert json.loads(_attributes(root)["langfuse.observation.input"]["stringValue"]) == "Fix the total"
+    assert json.loads(_attributes(root)["langfuse.observation.output"]["stringValue"]) == "Fixed"
+    assert json.loads(_attributes(tool)["langfuse.observation.input"]["stringValue"]) == {"query": "total"}
+    assert json.loads(_attributes(tool)["langfuse.observation.output"]["stringValue"]) == ["match"]
+    assert "Fix the total" not in timings.model_dump_json() and "match" not in timings.model_dump_json()
+    usage_field = "langfuse.observation.usage_details"
+    assert [span for span in (root, agent, model, tool) if usage_field in _attributes(span)] == [agent]
+
+
+def test_save_comparison_joins_bundles_and_displays_gaps(tmp_path: Path) -> None:
+    """Save a matched pair with trace links, timings, and visible coverage gaps."""
+    from benchmark_execution.codex_timings import CodexInterval, CodexTimings, save_codex_timings
+    from benchmark_execution.comparison import save_comparison
+
+    base = _result()
+    variant = base.model_copy(update={"configuration_id": "foundation", "trace_id": "b" * 32})
+    for result in (base, variant):
+        bundle = tmp_path / result.run_id / result.configuration_id / result.task_id / "result.json"
+        bundle.parent.mkdir(parents=True)
+        bundle.write_text(result.model_dump_json(), encoding="utf-8")
+    save_codex_timings(tmp_path / variant.run_id / variant.configuration_id / variant.task_id, CodexTimings(intervals=(
+        CodexInterval(kind="tool", name="<unsafe>", start_ms=1000, duration_ms=65),
+    )))
+
+    report = save_comparison(tmp_path, base.run_id, base.task_id, "baseline", "foundation",
+                             "http://127.0.0.1:3000/project/codex-sessions")
+    contents = report.read_text(encoding="utf-8")
+    assert all(f"/traces/{result.trace_id}" in contents for result in (base, variant))
+    assert "0.065 s" in contents and "&lt;unsafe&gt;" in contents
+    assert "Timing evidence unavailable" in contents and "No model response timing" in contents
+    assert "Verifier status" in contents and "Input tokens (all)" in contents
+
+
 def test_export_joins_trace_and_verifier_scores(monkeypatch: pytest.MonkeyPatch) -> None:
     """Send one correlated trace and a batch of scores using the v4 public contract."""
     trace_http, score_http = _connection(monkeypatch, (200, 202))
@@ -99,6 +152,21 @@ def test_export_keeps_unknown_usage_absent_and_reports_rejection(monkeypatch: py
     body = trace_http.request.call_args.kwargs["body"]
     assert b"langfuse.observation.usage_details" not in body
     assert b"langfuse.observation.cost_details" not in body
+
+
+def test_retry_persisted_export_sends_only_unaccepted_batches(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+) -> None:
+    """Avoid sending an accepted OTLP batch again after scores fail or the export is retried."""
+    trace, rejected_scores, accepted_scores = _connection(monkeypatch, (200, 503, 202))
+    with pytest.raises(langfuse_export.LangfuseExportError, match="scores_http_503"):
+        langfuse_export.export_result(_settings(), _result(), _ROOT, _START, receipt_dir=tmp_path)
+    for _ in range(2):
+        langfuse_export.export_result(_settings(), _result(), _ROOT, _START, receipt_dir=tmp_path)
+
+    trace.request.assert_called_once()
+    rejected_scores.request.assert_called_once()
+    accepted_scores.request.assert_called_once()
 
 
 def test_export_stops_after_trace_rejection(monkeypatch: pytest.MonkeyPatch) -> None:

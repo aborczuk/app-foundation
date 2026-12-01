@@ -1,10 +1,12 @@
 """Publish benchmark measurements to the Langfuse v4 public ingestion APIs."""
 
 import base64
+import fcntl
 import json
 import os
 import sys
 from collections.abc import Mapping
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from hashlib import sha256
@@ -13,12 +15,13 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import SplitResult, urlsplit
 
+from benchmark_execution.codex_timings import BUNDLE_ENV, CodexTimings, collect_codex_timings, save_codex_timings
 from benchmark_execution.models import BenchmarkResult, ComponentUsage, UsageTotals
 
 _NANOSECONDS = 1_000_000_000
 LANGFUSE_ENV_KEYS = (
     "LANGFUSE_BASE_URL", "LANGFUSE_HOST", "LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY",
-    "LANGFUSE_PRIVATE_BASE_URL",
+    "LANGFUSE_PRIVATE_BASE_URL", BUNDLE_ENV,
 )
 
 
@@ -146,7 +149,7 @@ def _component_attributes(component: ComponentUsage) -> dict[str, str]:
 
 
 def _trace_payload(result: BenchmarkResult, trace_id: str, root_span_id: str,
-                   started_at_ns: int, model: str | None) -> dict[str, Any]:
+                   started_at_ns: int, model: str | None, timings: CodexTimings) -> dict[str, Any]:
     """Encode the task root and observed component intervals under one trace ID."""
     metadata = {
         "langfuse.environment": "harbor-benchmark",
@@ -156,22 +159,52 @@ def _trace_payload(result: BenchmarkResult, trace_id: str, root_span_id: str,
         "langfuse.trace.metadata.task_id": result.task_id,
         "langfuse.trace.metadata.configuration_id": result.configuration_id,
     }
-    root = _span(trace_id, root_span_id, "benchmark.task", started_at_ns, result.wall_clock_seconds,
-                 metadata | {"benchmark.verifier.status": result.verifier_result.status})
+    root_attributes = metadata | {"benchmark.verifier.status": result.verifier_result.status}
+    for field_name in ("input", "output"):
+        content = [{"turn_id": turn.turn_id, field_name: getattr(turn, field_name)}
+                   for turn in timings.turns if getattr(turn, field_name) is not None]
+        if content:
+            root_attributes[f"langfuse.observation.{field_name}"] = json.dumps(
+                content[0][field_name] if len(timings.turns) == 1 else content)
+    root = _span(trace_id, root_span_id, "benchmark.task", started_at_ns, result.wall_clock_seconds, root_attributes)
     spans = [root]
-    usage_attached = False
+    agent_span_id = None
     for index, component in enumerate(result.component_breakdown):
         if component.started_at_unix_ns is None or component.elapsed_seconds is None:
             continue
         attributes = metadata | _component_attributes(component)
-        if component.component == "harbor" and component.phase == "agent_execution" and not usage_attached:
-            attributes.update(_usage_attributes(result.usage_totals, model))
-            usage_attached = True
         span_id = sha256(f"{trace_id}:component:{index}".encode()).hexdigest()[:16]
+        if component.component == "harbor" and component.phase == "agent_execution" and agent_span_id is None:
+            attributes.update(_usage_attributes(result.usage_totals, model))
+            agent_span_id = span_id
         child = _span(trace_id, span_id, component.phase or component.component, component.started_at_unix_ns,
                       component.elapsed_seconds, attributes)
         child["parentSpanId"] = root_span_id
         spans.append(child)
+    for index, timing in enumerate(timings.intervals):
+        if timing.duration_ms is None:
+            continue
+        span_id = sha256(f"{trace_id}:rollout:{index}".encode()).hexdigest()[:16]
+        is_model = timing.kind == "model"
+        attributes = metadata | {
+            "langfuse.observation.type": "span" if is_model else "tool",
+            "langfuse.observation.metadata.timing_source": "codex_rollout_estimate" if is_model else "codex_rollout",
+        }
+        if timing.tokens is not None:
+            attributes.update({f"langfuse.observation.metadata.{key}": str(value)
+                               for key, value in timing.tokens.model_dump().items()})
+        for field_name, content in (("input", timing.input), ("output", timing.output)):
+            if content is not None:
+                attributes[f"langfuse.observation.{field_name}"] = json.dumps(content)
+        detail = _span(trace_id, span_id, f"model: {timing.name}" if is_model else timing.name,
+                       timing.start_ms * 1_000_000, timing.duration_ms / 1000, attributes)
+        detail["parentSpanId"] = agent_span_id or root_span_id
+        spans.append(detail)
+    profile_tag = {"key": "langfuse.trace.tags", "value": {"arrayValue": {"values": [
+        {"stringValue": f"benchmark-profile:{result.configuration_id}"},
+    ]}}}
+    for span in spans:
+        span["attributes"].append(profile_tag)
     return {"resourceSpans": [{"scopeSpans": [{"scope": {"name": "benchmark_execution"}, "spans": spans}]}]}
 
 
@@ -192,15 +225,34 @@ def _scores(result: BenchmarkResult, trace_id: str, finished_at_ns: int) -> list
 
 
 def export_result(settings: LangfuseSettings, result: BenchmarkResult, root_span_id: str,
-                  started_at_ns: int, model: str | None = None) -> None:
+                  started_at_ns: int, model: str | None = None, *, timings: CodexTimings | None = None,
+                  receipt_dir: Path | None = None) -> None:
     """Publish one persisted task's telemetry and verifier outcomes under its W3C trace ID."""
     trace_id = result.trace_id
     if not trace_id:
         raise LangfuseExportError("trace_identity_missing")
     finished_at_ns = started_at_ns + round(result.wall_clock_seconds * _NANOSECONDS)
-    _post(settings, "/api/public/otel/v1/traces", _trace_payload(result, trace_id, root_span_id, started_at_ns, model),
-          "trace")
-    _post(settings, "/api/public/scores", _scores(result, trace_id, finished_at_ns), "scores")
+    batches = (
+        ("trace", "/api/public/otel/v1/traces",
+         _trace_payload(result, trace_id, root_span_id, started_at_ns, model, timings or CodexTimings())),
+        ("scores", "/api/public/scores", _scores(result, trace_id, finished_at_ns)),
+    )
+    destination = sha256(json.dumps([settings.endpoint.geturl(), settings.public_key, trace_id]).encode()).hexdigest()
+    receipt = receipt_dir / f".langfuse-{destination}.receipt" if receipt_dir is not None else None
+    with receipt.open("a+", encoding="utf-8") if receipt is not None else nullcontext() as delivered:
+        accepted: set[str] = set()
+        if delivered is not None:
+            fcntl.flock(delivered.fileno(), fcntl.LOCK_EX)
+            delivered.seek(0)
+            accepted = set(delivered.read().splitlines())
+        for kind, path, payload in batches:
+            if kind in accepted:
+                continue
+            _post(settings, path, payload, kind)
+            if delivered is not None:
+                delivered.write(f"{kind}\n")
+                delivered.flush()
+                os.fsync(delivered.fileno())
 
 
 def _main(bundle: Path, root_span_id: str, started_at_ns: str, model: str) -> None:
@@ -208,7 +260,12 @@ def _main(bundle: Path, root_span_id: str, started_at_ns: str, model: str) -> No
     try:
         settings = LangfuseSettings.from_environment(os.environ)
         result = BenchmarkResult.model_validate_json(bundle.read_bytes())
-        export_result(settings, result, root_span_id, int(started_at_ns), model)
+        private = os.environ.get("LANGFUSE_PRIVATE_BASE_URL") is not None
+        timings = collect_codex_timings(bundle.parent) if private else None
+        if timings is not None:
+            save_codex_timings(bundle.parent, timings)
+        export_result(settings, result, root_span_id, int(started_at_ns), model,
+                      timings=timings, receipt_dir=bundle.parent)
     except LangfuseExportError as error:
         print(error)
     except (OSError, ValueError):
