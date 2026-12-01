@@ -230,6 +230,7 @@ The final gate runs `.speckit/acceptance-tests/story-1.py` through `story-3.py`.
 ### Slice PL-02 - Ordinary Codex capture
 - Estimate: high
 - Implementation Directive: Prove new and resumed Desktop and CLI capture in the private project before dashboard work. Verify shell and MCP observations, available model and tool fields, fail-open behavior, destination identity, and exact turn counts in story-1.py. Verify a supported path for both required clients.
+- Readiness finding: Plugin `0.4.3` omits nested MCP calls recorded as `McpToolCall` completion items. Treat [the upstream parser change](https://github.com/langfuse/codex-observability-plugin/pull/106) as a candidate and verify tool timing against the recorded start and end timestamps. A private replay proved same-trace input, output and timing with stable re-export IDs. Native OTel stored the MCP span under a different trace ID and lacked its input and output. Recheck a supported plugin build in live Desktop and CLI sessions before advancing past T003. See [story 1 evidence](acceptance-us1.md).
 
 ### Slice PL-03 - Dashboard and OTel coverage
 - Estimate: high
