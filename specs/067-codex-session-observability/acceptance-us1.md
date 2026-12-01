@@ -1,8 +1,8 @@
 # User story 1 acceptance evidence
 
-Status: **in progress**. The installed pinned bundle exported fresh CLI turn
-data, including nested MCP calls, when invoked directly. Automatic capture
-with the pinned hook and the Desktop checkpoint are pending its trust review.
+Status: **in progress**. The trusted pinned hook captured real CLI and Desktop
+turns automatically. The isolated Desktop checkpoint and live acceptance suite
+remain outstanding.
 
 ## Capture checkpoint
 
@@ -65,6 +65,14 @@ with the pinned hook and the Desktop checkpoint are pending its trust review.
 
 ## Pinned build checkpoint
 
+- Desktop chat `01a228dd-3638-7122-b9f4-640d77d3485b` produced trace
+  `61ce69fe91ea6278ceaf665ca5af78d6` for turn
+  `01a23206-4b0d-7793-b3df-79b0269d7475`. The local observations API
+  returned model and shell observations and `semble.search`,
+  `codex_app.read_thread`, and `codex_app.update_running_summary` MCP
+  observations with input and output. Subsequent completed turns appeared
+  under the same Desktop session. This is an existing conversation rather
+  than the isolated synthetic Desktop session required by T003.
 - After the user trusted the pinned hook, automatic CLI session
   `01a23201-32d0-72d0-8122-ec4d332a9ebe` produced trace
   `85bbe252af754c941e3f54e49f5d2600` with nine observations, including
