@@ -47,6 +47,14 @@ Create `langfuse-private.json` in your Codex profile (`$CODEX_HOME`, or `~/.code
 
 The pinned hook reads only this profile for activation, credentials and destination. It accepts the local Langfuse endpoint on port 3000 and sends requests to `127.0.0.1`. A missing profile, an invalid or conflicting destination, or an upload failure produces a `[langfuse-private]` Codex warning while the turn finishes normally. An explicitly disabled profile stays quiet. After activation, run a synthetic session with shell and MCP calls, resume it, and verify two turn traces under the same session in the local project. See the feature evidence for the current Desktop and CLI checkpoint status.
 
+## Saved dashboard and workflow steps
+
+Run `uv run --no-sync python config/langfuse/dashboard.py` to create or update the versioned dashboard in the initialized private project. The command prints its dashboard ID. Open Dashboards in the project and select **Codex Session Observability** to inspect historical usage, timing and tool activity. Select a trace to inspect its observations and tool outputs. Filter the environment to distinguish ordinary sessions from `harbor-benchmark` runs.
+
+Speckit driver JSON step results include a correlation ID, phase, operation, duration and outcome. Search the tool output for the run ID to connect a driver step to its trace. Model latency and reasoning-token counts describe reported observations and do not measure internal thinking time.
+
+In a same-workflow check on 2026-12-01, native Codex OpenTelemetry exported diagnostic spans and logs to a temporary loopback receiver, while the Langfuse hook captured the Codex turn and its tool output in the private project. Native spans included session identifiers on some events, but their trace IDs were separate from the hook trace; the tested diagnostic span did not contain the Speckit run ID or step result. Use the run ID in the captured tool output for the workflow correlation. Native diagnostics and hook observations have overlapping coverage and cannot be counted as independent tool calls without a reliable deduplication key. The temporary native receiver was only used for this comparison; this setup does not enable a second native export into Langfuse.
+
 ## Consistent backup and restore
 
 Stop ingestion and the full stack before copying volumes so PostgreSQL, ClickHouse, Redis and object storage are mutually consistent. Back up all five `codex-observability_*` volumes (`postgres_data`, `clickhouse_data`, `clickhouse_logs`, `minio_data`, `redis_data`) together with the Compose file and the separately protected `.env.local`. Use an encrypted backup location; these files contain session data and secrets. Do not rely on a Docker container's writable layer.

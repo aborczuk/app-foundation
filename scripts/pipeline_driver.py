@@ -13,6 +13,7 @@ import re
 import shlex
 import subprocess
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Mapping, Sequence
@@ -2040,6 +2041,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     # 6. Dispatch based on mapping type
     measurement = None
+    operation = "completion" if args.complete_command else "dispatch"
     if os.environ.get("BENCHMARK_WORKFLOW_LOG"):
         from benchmark_execution.workflow_events import begin_workflow_event
 
@@ -2047,8 +2049,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             "speckit.phase",
             phase=effective_phase,
             route=str(mapping_type),
-            operation="completion" if args.complete_command else "dispatch",
+            operation=operation,
         )
+    step_started_ns = time.perf_counter_ns()
     if mapping_type == "deterministic":
         route = mapping["route"]
         script_path = route.get("script_path")
@@ -2324,6 +2327,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         step_result = route_legacy_step(mapping, correlation_id=correlation_id)
 
     exit_code = int(step_result.get("exit_code", 1))
+    step_result.update(
+        phase=effective_phase,
+        operation=operation,
+        duration_ms=(time.perf_counter_ns() - step_started_ns) / 1_000_000,
+    )
     if measurement is not None:
         measurement.finish(exit_code=exit_code)
 

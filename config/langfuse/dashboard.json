@@ -1,0 +1,20 @@
+{
+  "name": "Codex Session Observability",
+  "description": "Tool usage, latency and errors for local Codex sessions. Use Tracing or Sessions to inspect individual runs.",
+  "definition": {
+    "widgets": [
+      {"type":"widget","id":"20d6ebcc-0b92-4cf1-92ff-934e13dbdc90","widgetId":"cmtdm68000001ad076tqc9kr4","x":0,"y":0,"width":3,"height":4},
+      {"type":"widget","id":"11c3f92f-76f8-46c9-a89e-8211812dd6d9","widgetId":"cmtdm68000003ad07afj8ag4o","x":3,"y":0,"width":5,"height":4},
+      {"type":"widget","id":"8c5d70ff-9ca1-4879-893f-187c5a62ea1d","widgetId":"cmtdm68000004ad07qwlf51rv","x":8,"y":0,"width":4,"height":4},
+      {"type":"widget","id":"7c8ecb81-c586-4819-8c5f-0cd2155fda2d","widgetId":"cmtdm68000002ad076rurfiln","x":0,"y":4,"width":6,"height":4},
+      {"type":"widget","id":"b82d4e57-3a19-4f06-9c3d-1a7e6f25c842","widgetId":"cmtdm68000008ad07p95bytl0","x":6,"y":4,"width":6,"height":4},
+      {"type":"widget","id":"3f6a1c2e-91b4-4c8a-a7d2-5e0b8c94d711","widgetId":"cmtdm68000007ad07terrbytl","x":0,"y":8,"width":6,"height":4},
+      {"type":"widget","id":"df9d14b2-0133-4d1c-a83a-f1437470fc0e","widgetId":"cmtdm68000005ad07q12mamip","x":6,"y":8,"width":6,"height":4},
+      {"type":"widget","id":"5d1f8a03-6c2e-47b9-8e54-90ab37c1d6f2","widgetId":"cmtdm68000009ad07p95ts0tl","x":0,"y":12,"width":12,"height":4},
+      {"type":"preset","id":"7bdd31c0-ca89-4936-968c-c9815ab6d08e","presetId":"home-model-costs","x":0,"y":16,"width":6,"height":6},
+      {"type":"preset","id":"4d69e78c-73ea-4117-a1c2-b262d36d3d1d","presetId":"home-model-usage","x":0,"y":22,"width":6,"height":6},
+      {"type":"preset","id":"39d6d360-6260-4ce6-8290-974ffa11630c","presetId":"home-traces","x":0,"y":28,"width":6,"height":6}
+    ]
+  },
+  "filters": []
+}

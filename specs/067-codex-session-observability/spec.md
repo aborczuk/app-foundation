@@ -45,7 +45,7 @@ The owner returns to a saved dashboard after new sessions and drills into a part
 
 ### User Story 3 - Compare a Harbor control and variant (Priority: P3)
 
-The owner inspects benchmark timing and verifier outcomes alongside everyday sessions in the same private project.
+The owner compares benchmark control and variant side by side, including available model-call and tool-call timings, token usage, and verifier outcomes, alongside everyday sessions in the same private project.
 
 **Why this priority**: The workflow should retain the evidence collected by 062.
 
@@ -55,6 +55,7 @@ The owner inspects benchmark timing and verifier outcomes alongside everyday ses
 
 1. **Given** a pinned benchmark control and variant, **When** both runs finish, **Then** the private project exposes each profile, setup and execution duration where recorded, and its linked verifier result.
 2. **Given** the project contains session and benchmark evidence, **When** the owner filters by origin and profile, **Then** each result is visible under the correct filter and overlapping data does not inflate dashboard totals.
+3. **Given** a completed control and variant pair, **When** the owner opens the benchmark comparison, **Then** both runs are displayed side by side with their available model-call and tool-call timings, token totals, and links to their individual traces; unavailable measurements are explicitly identified.
 
 ### Functional Requirements
 
@@ -73,5 +74,6 @@ The owner inspects benchmark timing and verifier outcomes alongside everyday ses
 - Real Desktop and CLI turns appear in the actual self-hosted Langfuse UI with their available tool and model details.
 - The operator can reopen the dashboard and a representative trace after service restart, identify the slow or failed Speckit step, and verify that resumed turns are not counted twice.
 - A live 062 Harbor control and variant show the distinct profiles and linked verifier outcomes in the same project.
+- The saved benchmark comparison shows the control and variant side by side with available model and tool timings and token totals, and links to both traces.
 - All three feature-local story suites pass against live evidence from the private project. Missing or skipped live checks leave acceptance incomplete.
 - Acceptance evidence identifies the verified destination, trace IDs, and any coverage gaps, without including secrets.

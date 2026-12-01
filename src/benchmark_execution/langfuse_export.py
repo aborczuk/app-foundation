@@ -16,7 +16,10 @@ from urllib.parse import SplitResult, urlsplit
 from benchmark_execution.models import BenchmarkResult, ComponentUsage, UsageTotals
 
 _NANOSECONDS = 1_000_000_000
-LANGFUSE_ENV_KEYS = ("LANGFUSE_BASE_URL", "LANGFUSE_HOST", "LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY")
+LANGFUSE_ENV_KEYS = (
+    "LANGFUSE_BASE_URL", "LANGFUSE_HOST", "LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY",
+    "LANGFUSE_PRIVATE_BASE_URL",
+)
 
 
 class LangfuseExportError(RuntimeError):
@@ -34,11 +37,18 @@ class LangfuseSettings:
     @classmethod
     def from_environment(cls, env: Mapping[str, str]) -> "LangfuseSettings":
         """Load a configured HTTPS endpoint or a local HTTP deployment."""
-        url = env.get("LANGFUSE_BASE_URL") or env.get("LANGFUSE_HOST")
+        base_url = env.get("LANGFUSE_BASE_URL")
+        host = env.get("LANGFUSE_HOST")
+        private_url = env.get("LANGFUSE_PRIVATE_BASE_URL")
+        url = base_url or host
         public_key = env.get("LANGFUSE_PUBLIC_KEY")
         secret_key = env.get("LANGFUSE_SECRET_KEY")
         if not url or not public_key or not secret_key:
             raise LangfuseExportError("configuration_missing")
+        if base_url and host and base_url.rstrip("/") != host.rstrip("/"):
+            raise LangfuseExportError("configuration_conflict")
+        if private_url is not None and (not private_url or url.rstrip("/") != private_url.rstrip("/")):
+            raise LangfuseExportError("configuration_not_private")
         try:
             endpoint = urlsplit(url)
             port = endpoint.port
@@ -46,6 +56,8 @@ class LangfuseSettings:
             raise LangfuseExportError("configuration_invalid") from None
         secure = endpoint.scheme == "https"
         local_http = endpoint.scheme == "http" and endpoint.hostname in {"localhost", "127.0.0.1", "::1"}
+        if private_url is not None and not local_http:
+            raise LangfuseExportError("configuration_not_private")
         if (
             not (secure or local_http) or not endpoint.hostname or endpoint.username is not None
             or endpoint.query or endpoint.fragment or port == 0
@@ -137,6 +149,7 @@ def _trace_payload(result: BenchmarkResult, trace_id: str, root_span_id: str,
                    started_at_ns: int, model: str | None) -> dict[str, Any]:
     """Encode the task root and observed component intervals under one trace ID."""
     metadata = {
+        "langfuse.environment": "harbor-benchmark",
         "langfuse.trace.name": "benchmark.task",
         "langfuse.session.id": result.run_id,
         "langfuse.trace.metadata.run_id": result.run_id,

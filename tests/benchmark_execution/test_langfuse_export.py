@@ -73,6 +73,9 @@ def test_export_joins_trace_and_verifier_scores(monkeypatch: pytest.MonkeyPatch)
     assert int(root["endTimeUnixNano"]) - int(root["startTimeUnixNano"]) == 5_000_000_000
     assert int(generation["endTimeUnixNano"]) - int(generation["startTimeUnixNano"]) == 2_000_000_000
     assert _attributes(root)["benchmark.verifier.status"]["stringValue"] == "failed"
+    assert {_attributes(span)["langfuse.environment"]["stringValue"] for span in (root, generation)} == {
+        "harbor-benchmark"
+    }
     assert _attributes(generation)["langfuse.trace.metadata.configuration_id"]["stringValue"] == "baseline"
     usage_field = "langfuse.observation.usage_details"
     assert usage_field not in _attributes(root)
@@ -124,3 +127,25 @@ def test_settings_require_https_or_local_http_and_keep_keys_out_of_repr() -> Non
         langfuse_export.LangfuseSettings.from_environment(env | {"LANGFUSE_BASE_URL": "http://example.invalid"})
     local = langfuse_export.LangfuseSettings.from_environment(env | {"LANGFUSE_BASE_URL": "http://127.0.0.1:3000"})
     assert local.endpoint.hostname == "127.0.0.1"
+
+
+def test_settings_refuse_conflicting_or_nonprivate_destinations() -> None:
+    """Prevent either alias from redirecting a private benchmark export."""
+    private = "http://127.0.0.1:3000"
+    env = {
+        "LANGFUSE_PUBLIC_KEY": "public-test",
+        "LANGFUSE_SECRET_KEY": "secret-test",
+        "LANGFUSE_PRIVATE_BASE_URL": private,
+    }
+    with pytest.raises(langfuse_export.LangfuseExportError, match="configuration_missing"):
+        langfuse_export.LangfuseSettings.from_environment(env)
+    with pytest.raises(langfuse_export.LangfuseExportError, match="configuration_conflict"):
+        langfuse_export.LangfuseSettings.from_environment(
+            env | {"LANGFUSE_BASE_URL": private, "LANGFUSE_HOST": "https://example.invalid"}
+        )
+    with pytest.raises(langfuse_export.LangfuseExportError, match="configuration_not_private"):
+        langfuse_export.LangfuseSettings.from_environment(env | {"LANGFUSE_BASE_URL": "https://example.invalid"})
+    settings = langfuse_export.LangfuseSettings.from_environment(
+        env | {"LANGFUSE_BASE_URL": private, "LANGFUSE_HOST": private + "/"}
+    )
+    assert settings.endpoint.geturl() == private

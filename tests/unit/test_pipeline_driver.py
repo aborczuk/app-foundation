@@ -112,6 +112,7 @@ def test_main_outputs_minimal_step_result(capsys) -> None:
     payload = json.loads(capsys.readouterr().out.strip())
     assert payload["feature_id"] == "019"
     assert payload["step_result"]["exit_code"] == 0
+    assert "duration_ms" not in payload["step_result"]
 
 
 def test_main_uses_ledger_feature_id_for_correlation_id(monkeypatch, capsys) -> None:
@@ -613,7 +614,7 @@ def test_realize_routing_does_not_append_plan_approval_after_combined_plan(tmp_p
     assert final_state["last_event"] == "feasibility_spike_completed"
 
 
-def test_main_generative_route_blocks_when_artifact_validation_fails(monkeypatch) -> None:
+def test_main_generative_route_blocks_when_artifact_validation_fails(monkeypatch, capsys) -> None:
     """Block a generative route when artifact validation fails."""
     monkeypatch.setattr(
         pipeline_driver,
@@ -672,8 +673,14 @@ def test_main_generative_route_blocks_when_artifact_validation_fails(monkeypatch
         },
     )
 
-    exit_code = pipeline_driver.main(["--feature-id", "019", "--phase", "plan"])
+    exit_code = pipeline_driver.main(["--feature-id", "019", "--phase", "plan", "--json"])
     assert exit_code == 1
+    step = json.loads(capsys.readouterr().out.strip())["step_result"]
+    assert step["phase"] == "plan"
+    assert step["operation"] == "dispatch"
+    assert step["duration_ms"] >= 0
+    assert step["gate"] == "artifact_validation"
+    assert step["correlation_id"] == "run-test:speckit.plan"
 
 
 def test_main_generative_route_errors_when_pipeline_event_append_fails(monkeypatch) -> None:

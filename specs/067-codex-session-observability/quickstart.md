@@ -16,6 +16,10 @@
 <!-- speckit_implement_docs:entry_id=US1-T003:runbook -->
 - Run `python scripts/pytest_guard.py run -- specs/067-codex-session-observability/.speckit/acceptance-tests/story-1.py` to verify US1.
 
+
+<!-- speckit_implement_docs:entry_id=US2-T006:runbook -->
+- Run `python scripts/pytest_guard.py run -- specs/067-codex-session-observability/.speckit/acceptance-tests/story-2.py` to verify US2.
+
 ## Decision Log
 
 <!-- speckit_implement_docs:entry_id=T001:decision_log -->
@@ -26,3 +30,6 @@
 
 <!-- speckit_implement_docs:entry_id=US1-T003:decision_log -->
 - Closed T003, T004, T005 using shared QA result offline-qa-t003-20261201T153442Z.
+
+<!-- speckit_implement_docs:entry_id=US2-T006:decision_log -->
+- Closed T006, T007, T008, T009 using shared QA result offline-qa-t006-20261201T194050Z.
