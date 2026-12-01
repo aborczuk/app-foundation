@@ -51,7 +51,7 @@ TEXT_EXTENSIONS = {
     ".env",
 }
 
-MAX_HELPER_LINES = int(os.environ.get("SPECKIT_READ_CODE_MAX_LINES", "40") or "40")
+MAX_HELPER_LINES = int(os.environ.get("SPECKIT_READ_CODE_MAX_LINES", "80") or "80")
 SCRIPT_DIR = Path(__file__).resolve().parent
 
 

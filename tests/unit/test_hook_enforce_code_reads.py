@@ -10,7 +10,9 @@ def _run_hook(command: str, *, max_lines: str | None = None) -> str:
     """Run the code-read hook and return its stdout payload."""
     payload = {"tool_input": {"command": command}}
     env = os.environ.copy()
-    if max_lines is not None:
+    if max_lines is None:
+        env.pop("SPECKIT_READ_CODE_MAX_LINES", None)
+    else:
         env["SPECKIT_READ_CODE_MAX_LINES"] = max_lines
     result = subprocess.run(
         [sys.executable, "scripts/hook_enforce_code_reads.py"],
@@ -36,16 +38,20 @@ def test_read_code_window_limit_comes_from_env_var() -> None:
     assert "over 12 are denied" in decision["permissionDecisionReason"]
 
 
-def test_read_code_window_default_limit_is_40_lines() -> None:
-    """The default hook policy should deny windows larger than 40 lines."""
+def test_read_code_window_default_limit_is_80_lines() -> None:
+    """Allow an 80-line window and deny an 81-line window by default."""
+    assert _run_hook(
+        "uv run python scripts/read_code.py window scripts/read_code.py 1 80",
+    ) == ""
+
     stdout = _run_hook(
-        "uv run python scripts/read_code.py window scripts/read_code.py 1 41",
+        "uv run python scripts/read_code.py window scripts/read_code.py 1 81",
     )
 
     assert stdout
     decision = json.loads(stdout)["hookSpecificOutput"]
     assert decision["permissionDecision"] == "deny"
-    assert "over 40 are denied" in decision["permissionDecisionReason"]
+    assert "over 80 are denied" in decision["permissionDecisionReason"]
 
 
 def test_read_code_window_limit_uses_bounded_span_not_end_line() -> None:
