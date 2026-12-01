@@ -2,6 +2,8 @@
 
 import base64
 import json
+import os
+import subprocess
 from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
@@ -73,3 +75,24 @@ def test_model_usage_recorded(session_id: str, trace_ids: set[str]) -> None:
             row["traceId"] == trace_id and row["name"] == "LLM" and row.get("usageDetails")
             for row in rows
         )
+
+
+def test_conflicting_destination_is_nonblocking() -> None:
+    """A real CLI turn must refuse a conflicting destination without blocking."""
+    env = os.environ.copy()
+    env["LANGFUSE_BASE_URL"] = "http://192.0.2.1:3000"
+    result = subprocess.run(
+        ["codex", "exec", "--json", "-s", "read-only", "--skip-git-repo-check",
+         "For an isolated synthetic observability test, reply exactly with 067-ROUTING-OK."],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=180,
+        check=False,
+    )
+    assert result.returncode == 0
+    events = [json.loads(line) for line in result.stdout.splitlines() if line.startswith("{")]
+    session_id = next(event["thread_id"] for event in events if event.get("thread_id"))
+    assert "067-ROUTING-OK" in result.stdout
+    assert "missing or conflicting loopback configuration" in result.stderr + result.stdout
+    assert observations(session_id) == []
