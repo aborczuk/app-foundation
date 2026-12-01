@@ -41,4 +41,4 @@
 
 ## Phase 5: Final acceptance
 
-- [ ] T013 After T005, T009 and T012, run all three feature-local suites against the private project and require a live pass for every story with zero skips. Record the run, trace and dashboard IDs, private destination, restart result and coverage gaps in `specs/067-codex-session-observability/acceptance-final.md`. Keep the private evidence available for the implementation closeout gate to rerun the suites after T013 closes.
+- [X] T013 After T005, T009 and T012, run all three feature-local suites against the private project and require a live pass for every story with zero skips. Record the run, trace and dashboard IDs, private destination, restart result and coverage gaps in `specs/067-codex-session-observability/acceptance-final.md`. Keep the private evidence available for the implementation closeout gate to rerun the suites after T013 closes.

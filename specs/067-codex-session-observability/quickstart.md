@@ -24,6 +24,10 @@
 <!-- speckit_implement_docs:entry_id=US3-T010:runbook -->
 - Run `python scripts/pytest_guard.py run -- specs/067-codex-session-observability/.speckit/acceptance-tests/story-3.py` to verify US3.
 
+
+<!-- speckit_implement_docs:entry_id=T013:runbook -->
+- Run all three feature-local acceptance suites against the retained private project evidence. See acceptance-final.md for trace and dashboard IDs.
+
 ## Decision Log
 
 <!-- speckit_implement_docs:entry_id=T001:decision_log -->
@@ -41,6 +45,10 @@
 
 <!-- speckit_implement_docs:entry_id=US3-T010:decision_log -->
 - Closed T010, T011, T012 using shared QA result offline-qa-t010-20261201T200319Z.
+
+
+<!-- speckit_implement_docs:entry_id=T013:decision_log -->
+- The combined live acceptance passed 10 checks with zero skips. See acceptance-final.md for the restart, capture, and replay evidence.
 
 ## Open a benchmark comparison
 
