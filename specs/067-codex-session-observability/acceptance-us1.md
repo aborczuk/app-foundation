@@ -31,6 +31,11 @@ dashboard or benchmark acceptance is implied.
   observations. The first also had three `exec` observations. The session
   rollout confirms three shell calls and no MCP call, so it does not establish
   MCP capture or full deduplication behavior.
+- A subsequent synthetic CLI session `01a23001-5e9f-7ec3-9a3d-285b49fa93a0`
+  successfully called the Semble `search` MCP tool. Its local trace
+  `7328b7d13210a09990955133f7c1d81d` contained `Codex Turn`, `LLM` and
+  `exec` observations, but no MCP observation. MCP capture therefore fails
+  this checkpoint with the tested plugin and client versions.
 - The installed plugin defaults to Langfuse Cloud and allows project or
   environment settings to override the destination. Global capture remains
   disabled until private routing and conflicting destinations are handled.
