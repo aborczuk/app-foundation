@@ -5,7 +5,7 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 Pin and configure self-hosted Langfuse services and durable volumes in `config/langfuse/docker-compose.yml`.
+- [X] T001 Pin and configure self-hosted Langfuse services and durable volumes in `config/langfuse/docker-compose.yml`.
 - [ ] T002 In `docs/codex-session-observability.md`, document readiness, private endpoint, credentials, project access, retention, and backup and restore for T001. Verify the same synthetic trace after restart and in the private restore target.
 
 ## Phase 2: User Story 1 - Inspect everyday Codex sessions (P1)
