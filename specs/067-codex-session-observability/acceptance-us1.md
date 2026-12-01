@@ -118,6 +118,15 @@ Desktop sessions automatically. The live acceptance suite remains outstanding.
   sidecar was written for those failures. The rebuilt bundle SHA-256 is
   `48ba3ad550660ff3b9bdca075bf5f67f55e7263b573c40bfc38beddea248b57e`.
   This verifies the hook output. T004 still requires a live-client check.
+- After the user trusted the new pin, three real Codex app-server turns each
+  reported the expected `warning` entry in `hook/completed`, reached completed
+  status in `turn/completed`, and had zero observations in local Langfuse.
+  The turns exercised a conflicting endpoint, an unreadable private profile,
+  and an unreachable loopback endpoint. The latter two faults used macOS
+  process sandbox rules, leaving the shared profile and service available.
+  `codex exec --json` omits hook completion events, so the acceptance test
+  reads the app-server protocol used by Desktop. The remaining T004 check is
+  the complete source field coverage comparison.
 
 The deployment's separate synthetic ingestion and restore test does not prove
 Codex session capture. Complete T003 and the live checks in T004 before marking

@@ -1,9 +1,9 @@
 """Live acceptance checks for ordinary Codex sessions in private Langfuse."""
 
+import asyncio
 import base64
 import json
 import os
-import subprocess
 from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
@@ -77,22 +77,101 @@ def test_model_usage_recorded(session_id: str, trace_ids: set[str]) -> None:
         )
 
 
-def test_conflicting_destination_is_nonblocking() -> None:
-    """A real CLI turn must refuse a conflicting destination without blocking."""
-    env = os.environ.copy()
-    env["LANGFUSE_BASE_URL"] = "http://192.0.2.1:3000"
-    result = subprocess.run(
-        ["codex", "exec", "--json", "-s", "read-only", "--skip-git-repo-check",
-         "For an isolated synthetic observability test, reply exactly with 067-ROUTING-OK."],
+async def live_turn(cwd: Path, env: dict[str, str], command_prefix: list[str]) -> tuple[str, list[dict]]:
+    """Read hook event entries over the Codex app-server protocol used by Desktop."""
+    server = await asyncio.create_subprocess_exec(
+        *command_prefix,
+        "codex",
+        "app-server",
+        "--stdio",
+        stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.PIPE,
         env=env,
-        capture_output=True,
-        text=True,
-        timeout=180,
-        check=False,
     )
-    assert result.returncode == 0
-    events = [json.loads(line) for line in result.stdout.splitlines() if line.startswith("{")]
-    session_id = next(event["thread_id"] for event in events if event.get("thread_id"))
-    assert "067-ROUTING-OK" in result.stdout
-    assert "missing or conflicting loopback configuration" in result.stderr + result.stdout
+    assert server.stdin is not None and server.stdout is not None
+    writer, reader = server.stdin, server.stdout
+
+    async def send(message: dict) -> None:
+        """Send one newline-delimited app-server message."""
+        writer.write((json.dumps(message) + "\n").encode())
+        await writer.drain()
+
+    async def receive() -> dict:
+        """Decode one response or notification, failing on a premature shutdown."""
+        line = await reader.readline()
+        assert line, "Codex app-server closed before the turn completed"
+        return json.loads(line)
+
+    try:
+        async with asyncio.timeout(90):
+            await send({"id": 0, "method": "initialize", "params": {
+                "clientInfo": {"name": "observability-acceptance", "version": "1.0"},
+                "capabilities": {"experimentalApi": True},
+            }})
+            assert "result" in await receive()
+            await send({"method": "initialized"})
+            await send({"id": 1, "method": "thread/start", "params": {
+                "cwd": str(cwd), "sandbox": "read-only", "approvalPolicy": "never",
+            }})
+            while (response := await receive()).get("id") != 1:
+                pass
+            assert "result" in response, response
+            session_id = response["result"]["thread"]["id"]
+            await send({"id": 2, "method": "turn/start", "params": {
+                "threadId": session_id,
+                "input": [{"type": "text", "text": "Reply exactly with 067-ROUTING-OK."}],
+            }})
+            events = []
+            while True:
+                event = await receive()
+                if event.get("id") == 2:
+                    assert "result" in event, event
+                if event.get("params", {}).get("threadId") != session_id:
+                    continue
+                events.append(event)
+                if event.get("method") == "turn/completed":
+                    assert event["params"]["turn"]["status"] == "completed"
+                    return session_id, events
+    finally:
+        if server.returncode is None:
+            server.kill()
+        await server.wait()
+
+
+@pytest.mark.parametrize(
+    ("failure", "warning"),
+    [
+        ("conflict", "export skipped: missing or conflicting loopback configuration"),
+        ("profile", "export skipped: missing private profile or unreadable configuration"),
+        ("connection", "export incomplete; check local Langfuse at 127.0.0.1:3000"),
+    ],
+)
+def test_export_failure_is_nonblocking(tmp_path: Path, failure: str, warning: str) -> None:
+    """A live turn must warn and finish while the test process cannot export."""
+    env = os.environ.copy()
+    for name in ("LANGFUSE_CODEX_BASE_URL", "LANGFUSE_BASE_URL", "LANGFUSE_BASEURL"):
+        env.pop(name, None)
+    command_prefix = []
+    if failure == "conflict":
+        env["LANGFUSE_BASE_URL"] = "http://192.0.2.1:3000"
+    else:
+        # Limit the fault to the new app-server process and its hook. Keep the
+        # shared configuration and local Langfuse service available to other chats.
+        codex_home = Path(env.get("CODEX_HOME") or Path.home() / ".codex").resolve()
+        profile = json.dumps(str(codex_home / "langfuse-private.json"))
+        denial = (
+            f"(deny file-read-data (literal {profile}))"
+            if failure == "profile"
+            else '(deny network-outbound (remote ip "localhost:3000"))'
+        )
+        command_prefix = ["/usr/bin/sandbox-exec", "-p", f"(version 1) (allow default) {denial}"]
+    session_id, events = asyncio.run(live_turn(tmp_path, env, command_prefix))
+    entries = [
+        entry
+        for event in events
+        if event.get("method") == "hook/completed"
+        and event["params"]["run"]["statusMessage"] == "Saving Codex trace to private Langfuse"
+        for entry in event["params"]["run"]["entries"]
+    ]
+    assert {"kind": "warning", "text": f"[langfuse-private] {warning}"} in entries
     assert observations(session_id) == []
