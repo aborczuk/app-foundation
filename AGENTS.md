@@ -88,9 +88,8 @@ Resolve helper scripts and their uv project from the Foundation root, which defa
 4. If Semble MCP is unavailable, use `uv run --no-sync python scripts/read_code.py context "<query>" --path <file>` or the Semble CLI with `SEMBLE_CACHE_LOCATION=.codegraphcontext/semble-cache`. Use `--next-candidate` or `--candidate-index N` to move through results. Request `--inline-body` after the bounded context call for the same query.
 5. If CodeGraph reports pending files or is unavailable, use a bounded disk window for current content. CodeGraph reconciles edits itself, including edits made while disconnected. Installation and one-time initialization are documented in the [CodeGraph quickstart](specs/064-replace-cgc-codegraph/quickstart.md).
 
-- Edit-done checklist (enforced automatically by `scripts/edit_code.py sync`):
+- Edit-done checklist:
   - targeted tests for the touched behavior via `scripts/pytest_guard.py`
   - static type diagnostics via `scripts/pyright_guard.py` / `codebase-lsp`
   - lint via `scripts/ruff_guard.py` and docstrings via `scripts/validate_python_docstrings.py`
-  - commit-evidence emission (owned by `edit_code.py sync`)
   - commit the coherent edit unit and push when syncing the branch

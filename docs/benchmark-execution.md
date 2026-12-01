@@ -51,7 +51,7 @@ Set `runtime_root` in the catalog to the Linux path of the prepared foundation c
 
 Build the task image with `uv` on its PATH. Put a clean foundation checkout into the image at `runtime_root` and run `uv sync --locked --extra benchmark` there during the build. Include the checkout's `.codex/hooks/`, `scripts/`, and their tracked imports and supporting files. The image should build its own Linux environment. For tasks that exercise Speckit or repository edit governance, use that checkout as the task's working directory and retain its Git metadata and starting branch. For tasks with a separate application working directory, use an absolute `runtime_root`. Checkout-scoped guards track the repo containing the scripts.
 
-The example's `codex-runtime` component supplies the Codex compaction threshold and prompt, the per-tool-result output limit, and the project's SessionStart, PreToolUse, and PostToolUse hooks. Hook commands run with the image runtime's Python environment. Select that component only for trusted task images and hook sources. Harbor uses Codex's noninteractive hook-trust bypass in those trials. The baseline omits that component and uses Codex defaults. [Codex hook configuration](https://learn.chatgpt.com/docs/hooks)
+The example's `codex-runtime` component supplies the Codex compaction threshold and prompt, the per-tool-result output limit, and the project's PreToolUse hooks. Hook commands run with the image runtime's Python environment. Select that component only for trusted task images and hook sources. Harbor uses Codex's noninteractive hook-trust bypass in those trials. The baseline omits that component and uses Codex defaults. [Codex hook configuration](https://learn.chatgpt.com/docs/hooks)
 
 ### Prebuilt Semble index
 

@@ -21,18 +21,6 @@
           }
         ]
       }
-    ],
-    "PostToolUse": [
-      {
-        "matcher": "Edit|Write|MultiEdit|apply_patch",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 /Users/andreborczuk/app-foundation/scripts/hook_posttool_edit_validation.py",
-            "statusMessage": "Recording changed paths..."
-          }
-        ]
-      }
     ]
   }
 }

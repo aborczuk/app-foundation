@@ -210,31 +210,18 @@ The guards are designed to support a compact-output operating model:
 
 This is why the wrappers are the intended execution path rather than an optional convenience layer.
 
-## PostToolUse Edit Path
-
-Primary edit hook files:
-
-- [`.codex/hooks.json`](/Users/andreborczuk/app-foundation/.codex/hooks.json)
-- [`scripts/hook_posttool_edit_validation.py`](/Users/andreborczuk/app-foundation/scripts/hook_posttool_edit_validation.py)
-
-For edit events, the repository registers one changed-path hook.
-
-- collect repo-local changed paths from the hook payload via `scripts/hook_edit_paths.py`
-- persist the changed-path set in `.codegraphcontext/workflow-state/changed_paths.json` via `scripts/workflow_evidence.py`
-- run **zero** technical validators (`ruff`, `pyright`, docstring checks) and **zero** discovery refreshes on intermediate edits so temporarily inconsistent multi-file work is never blocked
+## Edit verification
 
 Validation and discovery have separate owners.
 
 - **Optional intermediate validation**: `scripts/edit_code.py validate` runs guarded `pytest`, `ruff`, `pyright`, and docstring checks and persists content/config/lockfile/selector-bound evidence under `.codegraphcontext/workflow-state/evidence.json`.
-- **Mandatory closeout validation & commit evidence**: `scripts/edit_code.py sync` enforces all mandatory checks with no skip bypasses, reuses valid evidence so unchanged validated states run each validator at most once, and records commit evidence before `git commit`.
+- **Validation and commit helper**: `scripts/edit_code.py sync` runs the same checks, reuses valid evidence, and records commit evidence before `git commit`.
 - Semble owns semantic search and caching. Native CodeGraph owns its structural index and catch-up. `codebase-lsp` owns Python types and diagnostics. Bounded readers access disk directly.
 - `scripts/bootstrap_session.py` prepares the repo-local UV cache. `scripts/workflow_evidence.py:repo_local_tool_env()` isolates the subprocess home, XDG directories, UV, and Semble caches inside `.codegraphcontext/`.
 
 Current local registration shape:
 
-- `SessionStart` with matcher `startup|resume` routes to `.codex/hooks/session_start_context.py`
-- `PreToolUse` with matcher `Bash` routes to `scripts/hook_pretool_dispatch.py`
-- `PostToolUse` with matcher `Edit|Write|MultiEdit|apply_patch` routes to `scripts/hook_posttool_edit_validation.py`
+- `PreToolUse` with matchers `Bash` and `Edit|Write|MultiEdit|apply_patch` routes to `scripts/hook_pretool_dispatch.py`
 
 Current Git hook shape (fallback safeguards for direct Git commits):
 

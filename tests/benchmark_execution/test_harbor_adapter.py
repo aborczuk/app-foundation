@@ -80,9 +80,8 @@ def test_foundation_passes_native_codex_settings_and_portable_hooks(tmp_path: Pa
     assert config["tool_output_token_limit"] == 4000
     assert "CRITICAL EXECUTION STATE" in config["compact_prompt"]
     assert config["features"] == {"hooks": True}
-    assert set(config["hooks"]) == {"PreToolUse", "PostToolUse"}
+    assert set(config["hooks"]) == {"PreToolUse"}
     assert config["hooks"]["PreToolUse"][0]["hooks"][0]["command"].endswith("'/opt/shared runtime/scripts/hook_pretool_dispatch.py'")
-    assert config["hooks"]["PostToolUse"][0]["hooks"][0]["command"].endswith("'/opt/shared runtime/scripts/hook_posttool_edit_validation.py'")
     servers = {server["name"]: server for server in full["mcp_servers"]}
     assert servers["semble"]["args"][2] == servers["codebase-lsp"]["args"][2] == "/opt/shared runtime"
     assert readers_job["agents"][0]["mcp_servers"] == [servers["semble"]]
