@@ -30,13 +30,14 @@ LIVE_TEST_ENV_PREFIX = "SPECKIT_RUN_LIVE_"
 def _build_parser() -> argparse.ArgumentParser:
     """Build the CLI parser for guarded pytest execution."""
     parser = argparse.ArgumentParser(prog="pytest_guard")
+    parser.add_argument("--target-root", type=Path, default=REPO_ROOT, help="Checkout containing the tests.")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     run = subparsers.add_parser("run", help="Run pytest with compact output and full log capture")
+    run.add_argument("--python", type=Path, help="Preinstalled target Python (default: target .venv/bin/python).")
     run.add_argument(
         "--log-dir",
         type=Path,
-        default=DEFAULT_LOG_DIR,
         help="Directory where full pytest logs should be written.",
     )
     run.add_argument(
@@ -62,7 +63,6 @@ def _build_parser() -> argparse.ArgumentParser:
     show.add_argument(
         "--log-dir",
         type=Path,
-        default=DEFAULT_LOG_DIR,
         help="Directory where pytest logs are stored.",
     )
     show.add_argument(
@@ -98,13 +98,15 @@ def _strip_override_flags(pytest_args: Sequence[str]) -> list[str]:
     return filtered
 
 
-def _build_pytest_command(pytest_args: Sequence[str]) -> list[str]:
+def _build_pytest_command(pytest_args: Sequence[str], *, python: Path | None = None) -> list[str]:
     """Construct the guarded pytest command with required compact-output flags."""
     normalized_args = list(pytest_args)
     if normalized_args and normalized_args[0] == "--":
         normalized_args = normalized_args[1:]
     normalized_args = _strip_override_flags(normalized_args)
 
+    if python is not None:
+        return [str(python), "-m", "pytest", *FORCED_PYTEST_FLAGS, *normalized_args]
     if shutil.which("uv"):
         return ["uv", "run", "--no-sync", "pytest", *FORCED_PYTEST_FLAGS, *normalized_args]
     return [sys.executable, "-m", "pytest", *FORCED_PYTEST_FLAGS, *normalized_args]
@@ -172,14 +174,14 @@ def _live_test_lock_requested() -> bool:
 
 
 @contextmanager
-def _live_test_lock():
+def _live_test_lock(lock_path: Path = LIVE_LOCK_PATH):
     """Serialize opt-in live pytest runs so backend processes do not stack up."""
     if not _live_test_lock_requested():
         with nullcontext():
             yield
         return
-    LIVE_LOCK_DIR.mkdir(parents=True, exist_ok=True)
-    with LIVE_LOCK_PATH.open("a+", encoding="utf-8") as handle:
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    with lock_path.open("a+", encoding="utf-8") as handle:
         fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
         try:
             yield
@@ -209,11 +211,11 @@ def _emit_first_failure(first_failure: str, *, cap: int) -> None:
     print("--- end_first_failure ---")
 
 
-def _resolve_log_dir(log_dir: Path) -> Path:
+def _resolve_log_dir(log_dir: Path, target_root: Path = REPO_ROOT) -> Path:
     """Resolve and create the log directory for guarded pytest output."""
     resolved = log_dir.expanduser()
     if not resolved.is_absolute():
-        resolved = (REPO_ROOT / resolved).resolve()
+        resolved = (target_root / resolved).resolve()
     else:
         resolved = resolved.resolve()
     resolved.mkdir(parents=True, exist_ok=True)
@@ -234,17 +236,14 @@ def _write_log(log_path: Path, content: str) -> None:
     log_path.write_text(content, encoding="utf-8")
 
 
-def _resolve_show_log(*, log: Path | None, run_id: str, log_dir: Path, latest: bool) -> Path | None:
+def _resolve_show_log(
+    *, log: Path | None, run_id: str, log_dir: Path, latest: bool, target_root: Path = REPO_ROOT,
+) -> Path | None:
     """Resolve a log target for `show` from explicit path, run-id, or latest."""
     if log is not None:
-        candidate = log.expanduser()
-        if not candidate.is_absolute():
-            candidate = (REPO_ROOT / candidate).resolve()
-        else:
-            candidate = candidate.resolve()
-        return candidate
+        return (target_root / log.expanduser()).resolve()
 
-    resolved_log_dir = _resolve_log_dir(log_dir)
+    resolved_log_dir = _resolve_log_dir(log_dir, target_root)
     if run_id:
         matches = sorted(resolved_log_dir.glob(f"*{run_id}*.log"))
         return matches[-1] if matches else None
@@ -258,22 +257,33 @@ def _resolve_show_log(*, log: Path | None, run_id: str, log_dir: Path, latest: b
 
 def _run_guarded_pytest(args: argparse.Namespace) -> int:
     """Execute guarded pytest, write full logs, and print compact failure output."""
-    command = _build_pytest_command(args.pytest_args)
-    repo_root = Path(__file__).resolve().parents[1]
-    if str(repo_root) not in sys.path:
-        sys.path.insert(0, str(repo_root))
-    from uv_env import repo_uv_env
+    if str(REPO_ROOT) not in sys.path:
+        sys.path.insert(0, str(REPO_ROOT))
+    from uv_env import repo_uv_env, target_execution_env
 
-    with _live_test_lock():
+    target_root = args.target_root
+    external = target_root != REPO_ROOT
+    python = args.python
+    if external or python is not None:
+        python = target_root / (python or Path(".venv/bin/python")).expanduser()
+        if not python.is_file() or not os.access(python, os.X_OK):
+            print(f"ERROR: target Python is not executable: {python}. Pass --python.", file=sys.stderr)
+            return 2
+        command = _build_pytest_command(args.pytest_args, python=python)
+    else:
+        command = _build_pytest_command(args.pytest_args)
+
+    lock_path = target_root / LIVE_LOCK_PATH.relative_to(REPO_ROOT) if external else LIVE_LOCK_PATH
+    with _live_test_lock(lock_path):
         completed = subprocess.run(
             command,
-            cwd=str(REPO_ROOT),
+            cwd=str(target_root),
             capture_output=True,
             text=True,
-            env=repo_uv_env(),
+            env=target_execution_env(target_root) if external else repo_uv_env(),
         )
     output = f"{completed.stdout or ''}{completed.stderr or ''}"
-    log_dir = _resolve_log_dir(args.log_dir)
+    log_dir = _resolve_log_dir(args.log_dir, target_root)
     log_file = _log_path(log_dir, args.run_id.strip())
     _write_log(log_file, output)
 
@@ -295,6 +305,7 @@ def _show_log(args: argparse.Namespace) -> int:
         run_id=args.run_id.strip(),
         log_dir=args.log_dir,
         latest=args.latest,
+        target_root=args.target_root,
     )
     if log_file is None:
         print("ERROR: no pytest log matched the selector", file=sys.stderr)
@@ -320,6 +331,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Entrypoint for guarded pytest run and explicit log expansion."""
     parser = _build_parser()
     args = parser.parse_args(argv)
+    args.target_root = args.target_root.expanduser().resolve()
+    if args.log_dir is None:
+        args.log_dir = args.target_root / DEFAULT_LOG_DIR.relative_to(REPO_ROOT)
     if args.command == "run":
         return _run_guarded_pytest(args)
     if args.command == "show":

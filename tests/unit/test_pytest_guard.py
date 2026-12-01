@@ -20,7 +20,26 @@ def _load_module():
     return module
 
 
+def test_external_target_uses_its_interpreter_cwd_and_logs(tmp_path, capsys) -> None:
+    """Run and find pytest logs in the selected checkout."""
+    guard = _load_module()
+    target = tmp_path / "target"
+    python = target / ".venv" / "bin" / "python"
+    python.parent.mkdir(parents=True)
+    python.write_text('#!/bin/sh\nprintf "cwd=%s\\n" "$PWD"\nprintf "%s\\n" "$@"\n')
+    python.chmod(0o755)
+
+    assert guard.main(["--target-root", str(target), "run", "--", "test_example.py"]) == 0
+    capsys.readouterr()
+    assert guard.main(["--target-root", str(target), "show", "--latest", "--full"]) == 0
+    output = capsys.readouterr().out
+    assert f"cwd={target}\n" in output
+    assert "-m\npytest\n" in output
+    assert "test_example.py\n" in output
+
+
 def test_build_pytest_command_strips_override_flags(monkeypatch) -> None:
+    """Keep guarded output and failure flags when callers supply overrides."""
     guard = _load_module()
     monkeypatch.setattr(guard.shutil, "which", lambda name: "/usr/bin/uv")
 
@@ -38,6 +57,7 @@ def test_build_pytest_command_strips_override_flags(monkeypatch) -> None:
 
 
 def test_run_writes_full_log_and_prints_first_failure(monkeypatch, tmp_path: Path, capsys) -> None:
+    """Keep full failure details in the log and cap the terminal output."""
     monkeypatch.delenv("UV_CACHE_DIR", raising=False)
     monkeypatch.setenv("PYTEST_GUARD_MAX_FIRST_FAILURE_LINES", "3")
     guard = _load_module()
@@ -96,6 +116,7 @@ def test_run_writes_full_log_and_prints_first_failure(monkeypatch, tmp_path: Pat
 
 
 def test_show_latest_prints_compact_log_by_default(tmp_path: Path, capsys) -> None:
+    """Summarize the latest log by default."""
     guard = _load_module()
     log_dir = tmp_path / "logs"
     log_dir.mkdir(parents=True, exist_ok=True)
@@ -111,6 +132,7 @@ def test_show_latest_prints_compact_log_by_default(tmp_path: Path, capsys) -> No
 
 
 def test_show_latest_with_full_prints_full_log(tmp_path: Path, capsys) -> None:
+    """Display the full log when requested."""
     guard = _load_module()
     log_dir = tmp_path / "logs"
     log_dir.mkdir(parents=True, exist_ok=True)
@@ -125,6 +147,7 @@ def test_show_latest_with_full_prints_full_log(tmp_path: Path, capsys) -> None:
 
 
 def test_run_serializes_opt_in_live_pytest_runs(monkeypatch, tmp_path: Path) -> None:
+    """Take the live-test lock for an opted-in run."""
     guard = _load_module()
     monkeypatch.setenv("SPECKIT_RUN_LIVE_MCP_PERSISTENCE_TESTS", "1")
     monkeypatch.setattr(guard, "_build_pytest_command", lambda args: ["pytest", "dummy"])
@@ -148,6 +171,7 @@ def test_run_serializes_opt_in_live_pytest_runs(monkeypatch, tmp_path: Path) -> 
 
 
 def test_run_skips_live_lock_for_normal_pytest_runs(monkeypatch, tmp_path: Path) -> None:
+    """Keep ordinary pytest runs outside the live-test lock."""
     guard = _load_module()
     monkeypatch.delenv("SPECKIT_RUN_LIVE_MCP_PERSISTENCE_TESTS", raising=False)
     monkeypatch.setattr(guard, "_build_pytest_command", lambda args: ["pytest", "dummy"])

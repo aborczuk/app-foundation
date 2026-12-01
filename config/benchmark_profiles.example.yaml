@@ -11,6 +11,8 @@ components:
   codex-runtime:
     codex_config_path: ../.codex/config.toml
     codex_hooks_path: ../.codex/hooks.json
+  bounded-reads:
+    instruction_paths: [benchmark-bounded-reads.md]
   semble:
     mcp_servers:
       - name: semble
@@ -37,6 +39,11 @@ profiles:
       max_concurrency: 2
     configuration_id: baseline
     mode: baseline
+
+  - <<: *common
+    configuration_id: foundation-readers
+    mode: foundation
+    components: [bounded-reads, semble]
 
   - <<: *common
     configuration_id: hooks-and-limits

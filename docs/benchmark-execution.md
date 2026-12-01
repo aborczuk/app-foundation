@@ -53,9 +53,32 @@ Build the task image with `uv` on its PATH. Put a clean foundation checkout into
 
 The example's `codex-runtime` component supplies the Codex compaction threshold and prompt, the per-tool-result output limit, and the project's SessionStart, PreToolUse, and PostToolUse hooks. Hook commands run with the image runtime's Python environment. Select that component only for trusted task images and hook sources. Harbor uses Codex's noninteractive hook-trust bypass in those trials. The baseline omits that component and uses Codex defaults. [Codex hook configuration](https://learn.chatgpt.com/docs/hooks)
 
+### Prebuilt Semble index
+
+For a steady-state comparison, layer [benchmark-semble.Dockerfile](../config/benchmark-semble.Dockerfile) on the pinned task image. It prepares the index in the image, then verifies a fresh process loads it with networking disabled. Build it for the exact checkout and paths Harbor will use. Supply `FOUNDATION_ROOT` and `SEMBLE_REPO` as build arguments when those paths differ from `/opt/app-foundation` and `/app`. Use the resulting image for both profiles. Use the original image and record indexing separately for a cold-start comparison.
+
+```sh
+docker build --file config/benchmark-semble.Dockerfile \
+  --build-arg TASK_IMAGE="$TASK_IMAGE" \
+  --tag benchmark-task:warm config
+```
+
+### Validate a separate checkout
+
+Use the target's existing environment and validation command. For a pytest target with a preinstalled `.venv`, run the guard from the separate Foundation installation. Add `--python /path/to/target/python` after `run` to select a different target interpreter. Use the same target root with `show` to find the logs.
+
+```sh
+uv run --project "$FOUNDATION_ROOT" --no-sync python "$FOUNDATION_ROOT/scripts/pytest_guard.py" \
+  --target-root "$TARGET_ROOT" run -- tests/unit
+uv run --project "$FOUNDATION_ROOT" --no-sync python "$FOUNDATION_ROOT/scripts/edit_code.py" \
+  --target-root "$TARGET_ROOT" validate --paths src/example.py --test-command 'python -m pytest tests/unit'
+```
+
+The edit guard passes `--test-command` as arguments without a shell. For inline environment assignments, prefix the command with `env`. The `sync` subcommand takes the same selection and a commit message, then commits those paths and uses the target's configured Git upstream. Add `--no-push` for a local commit. Harbor trials can leave the patch in the working tree for the verifier.
+
 ## Run and compare profiles
 
-Set `TASK_DIR` to the absolute path of the Harbor task. Compare `baseline` with `foundation` to measure the full foundation configuration, including the Semble, CodeGraph, and codebase LSP MCP servers. Select `hooks-and-limits` only to isolate the Codex hooks and token settings. That profile omits all MCP servers. After installation, `benchmark-run` can be called from any directory with paths to your own catalog, tasks, and output directory.
+Set `TASK_DIR` to the absolute path of the Harbor task. For a separate project, compare `baseline` with `foundation-readers` to measure Semble and bounded reads. Put the native test command and completion instructions in the shared Harbor task. Use `foundation` for the full Foundation workflow in its own checkout, including the Semble, CodeGraph, and codebase LSP MCP servers. Select `hooks-and-limits` to isolate the Codex hooks and token settings. After installation, `benchmark-run` can be called from any directory with paths to your own catalog, tasks, and output directory.
 
 ```sh
 uv run --no-sync benchmark-run \

@@ -33,6 +33,37 @@ def _load_module(module_name: str, script_name: str):
 edit_code = _load_module("edit_code", "edit_code.py")
 
 
+def test_sync_uses_target_commands_and_commits_only_requested_changes(tmp_path: Path) -> None:
+    """Require passing target validation before committing the selected paths."""
+    target = tmp_path / "target"
+    target.mkdir()
+
+    def git(*args: str) -> str:
+        """Run Git inside the test target."""
+        return subprocess.check_output(["git", *args], cwd=target, text=True).strip()
+
+    git("init", "-q")
+    git("config", "user.name", "Test User")
+    git("config", "user.email", "test@example.com")
+    git("config", "commit.gpgsign", "false")
+    (target / "fixture.txt").write_text("target data\n")
+    git("add", "fixture.txt")
+    git("commit", "-qm", "Initial commit")
+    (target / "patch.py").write_text("value = 1\n")
+    (target / "unrelated.txt").write_text("leave staged\n")
+    git("add", "unrelated.txt")
+    args = ["--target-root", str(target), "sync", "--paths", str(target / "patch.py"),
+            "--commit-message", "Fix target", "--no-push", "--test-command"]
+
+    assert edit_code.main([*args, f'{sys.executable} -c "raise SystemExit(2)"']) == 2
+    assert git("log", "-1", "--format=%s") == "Initial commit"
+    assert edit_code.main([
+        *args, f'{sys.executable} -c "from pathlib import Path; assert Path(\'fixture.txt\').is_file()"',
+    ]) == 0
+    assert git("show", "--format=", "--name-only", "HEAD") == "patch.py"
+    assert git("diff", "--cached", "--name-only") == "unrelated.txt"
+
+
 def _completed(returncode: int, *, stdout: str = "", stderr: str = "") -> subprocess.CompletedProcess[str]:
     """Create a subprocess result with the supplied status and output."""
     return subprocess.CompletedProcess(args=[], returncode=returncode, stdout=stdout, stderr=stderr)

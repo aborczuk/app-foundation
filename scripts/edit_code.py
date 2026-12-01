@@ -7,6 +7,7 @@ import argparse
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import time
@@ -53,11 +54,14 @@ def _preview_items(items: Sequence[str], *, limit: int, separator: str = " ") ->
 def _build_parser() -> argparse.ArgumentParser:
     """Build the CLI parser for edit-code commands."""
     parser = argparse.ArgumentParser(prog="edit-code")
+    parser.add_argument("--target-root", type=Path, help="Git checkout for validation and sync.")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     validate = subparsers.add_parser("validate", help="Run tests, ruff, and pyright for touched paths")
     validate.add_argument("--paths", nargs="+", required=True, help="Touched repo-local paths.")
-    validate.add_argument("--tests", nargs="+", required=True, help="Targeted pytest selectors.")
+    validate_tests = validate.add_mutually_exclusive_group(required=True)
+    validate_tests.add_argument("--tests", nargs="+", help="Targeted Foundation pytest selectors.")
+    validate_tests.add_argument("--test-command", help="Native validation command for a separate target checkout.")
     validate.add_argument("--skip-ruff", action="store_true", help="Skip ruff check for touched Python paths.")
     validate.add_argument(
         "--skip-pyright",
@@ -84,7 +88,9 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Validate and commit/push one coherent edit unit",
     )
     sync.add_argument("--paths", nargs="+", required=True, help="Touched repo-local paths.")
-    sync.add_argument("--tests", nargs="+", required=True, help="Targeted pytest selectors.")
+    sync_tests = sync.add_mutually_exclusive_group(required=True)
+    sync_tests.add_argument("--tests", nargs="+", help="Targeted Foundation pytest selectors.")
+    sync_tests.add_argument("--test-command", help="Native validation command for a separate target checkout.")
     sync.add_argument("--commit-message", required=True, help="Commit message for this edit unit.")
     sync.add_argument("--no-push", action="store_true", help="Commit locally without pushing.")
     sync.add_argument("--handoff", action="store_true", help="Run behavioral QA handoff and task closeout before sync.")
@@ -119,16 +125,13 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _normalize_repo_path(raw_path: str) -> str:
+def _normalize_repo_path(raw_path: str, target_root: Path | None = None) -> str:
     """Normalize a path to a repo-relative POSIX path and enforce repo locality."""
-    candidate = Path(raw_path).expanduser()
-    if not candidate.is_absolute():
-        candidate = (REPO_ROOT / candidate).resolve()
-    else:
-        candidate = candidate.resolve()
+    root = target_root or REPO_ROOT
+    candidate = (root / Path(raw_path).expanduser()).resolve()
 
     try:
-        return candidate.relative_to(REPO_ROOT).as_posix()
+        return candidate.relative_to(root).as_posix()
     except ValueError as exc:
         raise ValueError(f"path is outside repo root: {raw_path}") from exc
 
@@ -153,12 +156,12 @@ def _resolve_feature_dir(feature_id: str) -> Path:
     return candidates[0].resolve()
 
 
-def _resolve_paths(raw_paths: Sequence[str]) -> list[str]:
+def _resolve_paths(raw_paths: Sequence[str], target_root: Path | None = None) -> list[str]:
     """Normalize and de-duplicate repo-local paths while preserving order."""
     resolved: list[str] = []
     seen: set[str] = set()
     for raw_path in raw_paths:
-        normalized = _normalize_repo_path(raw_path)
+        normalized = _normalize_repo_path(raw_path, target_root)
         if normalized in seen:
             continue
         seen.add(normalized)
@@ -171,16 +174,18 @@ def _python_paths(paths: Sequence[str]) -> list[str]:
     return [path for path in paths if path.endswith((".py", ".pyi")) and (REPO_ROOT / path).exists()]
 
 
-def _runtime_env() -> dict[str, str]:
+def _runtime_env(target_root: Path | None = None) -> dict[str, str]:
     """Build runtime env and default UV cache to a repo-local directory when unset."""
     if str(REPO_ROOT) not in sys.path:
         sys.path.insert(0, str(REPO_ROOT))
-    from uv_env import repo_uv_env
+    from uv_env import repo_uv_env, target_execution_env
 
-    return repo_uv_env()
+    return target_execution_env(target_root) if target_root is not None else repo_uv_env()
 
 
-def _run_command(command: list[str], *, label: str, stdin_payload: str | None = None) -> int:
+def _run_command(
+    command: list[str], *, label: str, stdin_payload: str | None = None, target_root: Path | None = None,
+) -> int:
     """Run a command and return its exit code with concise default logging."""
     print(f"[edit-code] {label}", flush=True)
     verbose = _is_verbose_logging()
@@ -188,11 +193,11 @@ def _run_command(command: list[str], *, label: str, stdin_payload: str | None = 
         print(f"[edit-code] cmd: {' '.join(command)}", flush=True)
     completed = subprocess.run(
         command,
-        cwd=str(REPO_ROOT),
+        cwd=str(target_root or REPO_ROOT),
         check=False,
         text=True,
         input=stdin_payload,
-        env=_runtime_env(),
+        env=_runtime_env(target_root),
     )
     if completed.returncode != 0 and not verbose:
         preview = _preview_items(command, limit=EDIT_CODE_COMMAND_PREVIEW_LIMIT)
@@ -339,7 +344,9 @@ def _has_staged_path_changes(paths: Sequence[str]) -> bool:
     return bool((completed.stdout or "").strip())
 
 
-def _run_git_with_retry(command: list[str], *, label: str, max_attempts: int = 3) -> int:
+def _run_git_with_retry(
+    command: list[str], *, label: str, max_attempts: int = 3, target_root: Path | None = None,
+) -> int:
     """Run git commands with bounded retries for transient index.lock contention."""
     verbose = _is_verbose_logging()
     for attempt in range(1, max_attempts + 1):
@@ -348,11 +355,11 @@ def _run_git_with_retry(command: list[str], *, label: str, max_attempts: int = 3
             print(f"[edit-code] cmd: {' '.join(command)}", flush=True)
         completed = subprocess.run(
             command,
-            cwd=str(REPO_ROOT),
+            cwd=str(target_root or REPO_ROOT),
             check=False,
             text=True,
             capture_output=True,
-            env=_runtime_env(),
+            env=_runtime_env(target_root),
         )
         if completed.stdout and verbose:
             print(completed.stdout, end="")
@@ -937,14 +944,73 @@ def _run_task_add(
     return 0
 
 
+def _run_target_edit(args: argparse.Namespace, paths: Sequence[str], target_root: Path) -> int:
+    """Validate in a separate checkout and optionally sync the selected paths there."""
+    if not args.test_command:
+        raise ValueError("a separate checkout requires --test-command")
+    if args.command == "sync" and (args.handoff or args.verdict_pass):
+        raise ValueError("Speckit handoff requires the Foundation checkout")
+    command = shlex.split(args.test_command)
+    if not command:
+        raise ValueError("--test-command cannot be empty")
+
+    env = _runtime_env(target_root)
+    result = subprocess.run(
+        ["git", "rev-parse", "--show-toplevel"], cwd=target_root, env=env,
+        check=False, capture_output=True, text=True,
+    )
+    if result.returncode or Path(result.stdout.strip()).resolve() != target_root:
+        raise ValueError(f"target root must be the top level of a Git checkout: {target_root}")
+
+    git = ["git", "--literal-pathspecs"]
+    if args.command == "sync":
+        dirty = subprocess.run(
+            [*git, "status", "--porcelain", "--untracked-files=all", "--", *paths],
+            cwd=target_root, env=env, check=False, capture_output=True, text=True,
+        )
+        if dirty.returncode:
+            raise ValueError(dirty.stderr.strip())
+        if not dirty.stdout:
+            print("[edit-code] sync skipped: nothing changed in requested paths", flush=True)
+            return 0
+
+    rc = _run_command(command, label="target validation", target_root=target_root)
+    if rc or args.command == "validate":
+        return rc
+    rc = _run_git_with_retry([*git, "add", "-A", "--", *paths], label="git_add", target_root=target_root)
+    if rc:
+        return rc
+    rc = _run_git_with_retry(
+        [*git, "commit", "--only", "-m", args.commit_message, "--", *paths],
+        label="git_commit",
+        target_root=target_root,
+    )
+    if rc or args.no_push:
+        return rc
+    return _run_git_with_retry(["git", "push"], label="git_push", target_root=target_root)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Entrypoint for deterministic edit workflow execution."""
     _reset_runtime_caches()
     parser = _build_parser()
     args = parser.parse_args(argv)
+    if args.command == "task":
+        return _run_task_add(
+            description=args.description,
+            feature_id=args.feature_id,
+            story=args.story,
+            points=args.points,
+        )
+
     try:
-        paths = _resolve_paths(args.paths)
-    except ValueError as exc:
+        target_root = args.target_root.expanduser().resolve() if args.target_root else REPO_ROOT
+        paths = _resolve_paths(args.paths, target_root)
+        if target_root != REPO_ROOT:
+            return _run_target_edit(args, paths, target_root)
+        if args.test_command is not None:
+            raise ValueError("--test-command requires a separate --target-root")
+    except (ValueError, OSError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
 
@@ -956,14 +1022,6 @@ def main(argv: Sequence[str] | None = None) -> int:
             skip_pyright=args.skip_pyright,
             changed_only=args.changed_only,
         )
-    if args.command == "task":
-        if args.task_command == "add":
-            return _run_task_add(
-                description=args.description,
-                feature_id=args.feature_id,
-                story=args.story,
-                points=args.points,
-            )
     if args.command == "sync":
         if args.handoff or args.verdict_pass:
             if not args.feature_id or not args.task_id:
