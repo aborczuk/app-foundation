@@ -81,16 +81,15 @@ The edit guard passes `--test-command` as arguments without a shell. For inline 
 Set `TASK_DIR` to the absolute path of the Harbor task. For a separate project, compare `baseline` with `foundation-readers` to measure the effect of adding Semble. Both use the original Harbor task prompt. Use `foundation` for the full Foundation workflow in its own checkout, including `AGENTS.md` and the Semble, CodeGraph, and codebase LSP MCP servers. Select `hooks-and-limits` to isolate the Codex hooks and token settings. After installation, `benchmark-run` can be called from any directory with paths to your own catalog, tasks, and output directory.
 
 ```sh
-uv run --no-sync benchmark-run \
-  --config config/benchmark_profiles.example.yaml --profile baseline \
-  --task "$TASK_DIR" --output-dir ./benchmark-runs --run-id invoice-001
-
-uv run --no-sync benchmark-run \
-  --config config/benchmark_profiles.example.yaml --profile foundation \
-  --task "$TASK_DIR" --output-dir ./benchmark-runs --run-id invoice-001
+uv run --no-sync benchmark-pair-run \
+  --config config/benchmark_profiles.example.yaml \
+  --task "$TASK_DIR" --output-dir ./benchmark-runs \
+  --run-id invoice-001 --project-url "$LANGFUSE_PROJECT_URL"
 ```
 
-Repeat `--task` for a batch. Use the same run ID across profiles to group a comparison and a fresh run ID to repeat a profile. The runner reserves the run and profile directory so a repeat cannot overwrite previous evidence. Keep the task, image, verifier, model, reasoning and timeouts fixed. Use `foundation-minus-semble` to remove one component or `foundation-plus-specify` to add an experimental skill. Further variants are YAML catalog changes.
+The paired command runs the baseline and foundation profiles sequentially with the same task directories, run ID, model, reasoning effort, timeout, and complete task-tree fingerprint. It resolves each configured Docker image to its local immutable image ID, records that ID, and checks that the task tree, profile catalog, and image identity stay unchanged between profiles. It always requests Langfuse export, writes `paired-run.json` as it progresses, and saves one side-by-side HTML report per task. A verifier failure or rejected Langfuse export makes the command exit nonzero while preserving the manifest, result bundles and reports for diagnosis. Interrupted runs retain progress; an existing run ID is rejected so prior evidence cannot be overwritten. Use a fresh run ID to repeat a comparison.
+
+Repeat `--task` for a batch. Keep the task, image, verifier, model, reasoning and timeouts fixed. Use `foundation-minus-semble` to remove one component or `foundation-plus-specify` to add an experimental skill. Further variants are YAML catalog changes. The manifest records the hashes and resolved inputs so comparisons can be audited; model responses can still vary between separate runs.
 
 For profiles with Foundation shell hooks or Semble, Harbor runs the applicable checks inside the task container during agent setup. It checks the bounded Git diff redirect, pytest collection for Python targets, and a fresh Semble MCP search against the prebuilt cache. A failure stops the trial before Codex makes a model request. The outcomes are in `harbor/trial/<trial>/agent/foundation-preflight.jsonl`.
 

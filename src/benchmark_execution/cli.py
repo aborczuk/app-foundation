@@ -29,8 +29,8 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _run(args: argparse.Namespace) -> int:
-    """Run the requested tasks, write their bundles, and print the result directory and counts."""
+def run_profile(args: argparse.Namespace) -> tuple[int, dict[str, object]]:
+    """Run one profile and return its result code and machine-readable summary."""
     catalog_path = args.config.resolve()
     catalog = load_profiles(catalog_path)
     run_id = args.run_id if args.run_id is not None else uuid4().hex
@@ -70,8 +70,14 @@ def _run(args: argparse.Namespace) -> int:
             attempt.task_id: export_persisted_attempt(attempt, bundle, model)
             for attempt, bundle in zip(attempts, bundles, strict=True)
         }
+    return int(outcomes["passed"] != len(tasks)), summary
+
+
+def _run(args: argparse.Namespace) -> int:
+    """Run one profile and print its machine-readable summary."""
+    code, summary = run_profile(args)
     print(json.dumps(summary))
-    return int(outcomes["passed"] != len(tasks))
+    return code
 
 
 def main() -> int:

@@ -22,6 +22,7 @@ dependencies = [
 
 [project.scripts]
 benchmark-run = "benchmark_execution.cli:main"
+benchmark-pair-run = "benchmark_execution.paired_cli:main"
 
 [project.optional-dependencies]
 benchmark = [

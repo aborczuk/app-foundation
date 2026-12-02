@@ -92,16 +92,21 @@ def _failures(profile: str, directory: Path, run: Path) -> str:
     return f'<section><h3>{escape(profile)}</h3>{table}</section>'
 
 
+def validate_project_url(project_url: str) -> None:
+    """Require a credential-free private loopback Langfuse project URL."""
+    project = urlsplit(project_url)
+    if (project.scheme != "http" or project.hostname not in {"127.0.0.1", "localhost", "::1"} or project.username
+            is not None or project.password or project.query or project.fragment or not project.path.startswith("/project/")):
+        raise ValueError("Use the URL of the private loopback Langfuse project")
+
+
 def save_comparison(output_dir: Path, run_id: str, task_id: str, control: str, variant: str, project_url: str) -> Path:
     """Join both profiles under one run and task and save a portable, credential-free report."""
     for identifier in (run_id, task_id, control, variant):
         _IDENTIFIER.validate_python(identifier)
     if variant == control:
         raise ValueError("Select two distinct profiles")
-    project = urlsplit(project_url)
-    if (project.scheme != "http" or project.hostname not in {"127.0.0.1", "localhost", "::1"} or project.username
-            is not None or project.query or project.fragment or not project.path.startswith("/project/")):
-        raise ValueError("Use the URL of the private loopback Langfuse project")
+    validate_project_url(project_url)
     run = output_dir / run_id
     results = []
     timelines = []
