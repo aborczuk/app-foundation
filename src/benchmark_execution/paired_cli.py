@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tomllib
 from pathlib import Path
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 from pydantic import TypeAdapter
@@ -15,6 +16,7 @@ from pydantic import TypeAdapter
 from benchmark_execution import cli
 from benchmark_execution.comparison import save_comparison, validate_project_url
 from benchmark_execution.config import load_profiles
+from benchmark_execution.langfuse_export import LangfuseExportError, LangfuseSettings
 from benchmark_execution.models import PathIdentifier
 
 _IDENTIFIER = TypeAdapter(PathIdentifier)
@@ -116,6 +118,23 @@ def _write_manifest(path: Path, manifest: dict[str, object]) -> None:
     temporary.replace(path)
 
 
+def _validate_export_preflight(project_url: str) -> None:
+    """Reject missing or mismatched Langfuse settings before starting Harbor."""
+    try:
+        settings = LangfuseSettings.from_environment(os.environ)
+        project = urlsplit(project_url)
+        project_port = project.port or 80
+    except LangfuseExportError as error:
+        raise ValueError(f"Langfuse export preflight failed: {error}") from None
+    except ValueError:
+        raise ValueError("Langfuse export preflight failed: invalid project URL") from None
+
+    endpoint = settings.endpoint
+    endpoint_port = endpoint.port if endpoint.port is not None else (443 if endpoint.scheme == "https" else 80)
+    if (endpoint.scheme, endpoint.hostname, endpoint_port) != (project.scheme, project.hostname, project_port):
+        raise ValueError("Langfuse export endpoint must match the private loopback project URL")
+
+
 def run_pair(args: argparse.Namespace) -> tuple[int, dict[str, object]]:
     """Run both profiles sequentially, export traces, save comparisons and a manifest."""
     catalog_path = args.config.resolve()
@@ -131,6 +150,7 @@ def run_pair(args: argparse.Namespace) -> tuple[int, dict[str, object]]:
     if control.mode != "baseline":
         raise ValueError("Control profile must use baseline mode")
     validate_project_url(args.project_url)
+    _validate_export_preflight(args.project_url)
 
     tasks = [path.resolve() for path in args.task]
     if len({path.name for path in tasks}) != len(tasks):

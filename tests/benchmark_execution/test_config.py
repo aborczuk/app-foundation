@@ -64,6 +64,15 @@ def test_loads_four_modes_and_exposes_components(tmp_path: Path) -> None:
         catalog.profile("missing")
 
 
+def test_example_foundation_profile_keeps_speckit_skill_task_specific() -> None:
+    """Do not inject the Speckit workflow skill into unrelated benchmark tasks."""
+    catalog = load_profiles(Path("config/benchmark_profiles.example.yaml"))
+
+    assert "speckit" in catalog.components
+    assert "speckit" not in catalog.profile("foundation").components
+    assert "speckit" not in catalog.profile("foundation-minus-semble").components
+
+
 @pytest.mark.parametrize(
     ("index", "change", "message"),
     [

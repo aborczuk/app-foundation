@@ -31,6 +31,14 @@ def _catalog() -> SimpleNamespace:
     return SimpleNamespace(profile=profiles.__getitem__)
 
 
+def _configure_export(monkeypatch, base_url: str = "http://127.0.0.1:3000") -> None:
+    """Provide deterministic private Langfuse settings for a paired run."""
+    monkeypatch.setenv("LANGFUSE_BASE_URL", base_url)
+    monkeypatch.setenv("LANGFUSE_PRIVATE_BASE_URL", base_url)
+    monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", "pk-test")
+    monkeypatch.setenv("LANGFUSE_SECRET_KEY", "sk-test")
+
+
 def test_run_pair_uses_same_inputs_exports_and_saves_report_and_manifest(tmp_path, monkeypatch):
     """Run both profiles with matching inputs and retain comparison artifacts."""
     task = tmp_path / "task-1"
@@ -38,6 +46,7 @@ def test_run_pair_uses_same_inputs_exports_and_saves_report_and_manifest(tmp_pat
     (task / "task.toml").write_text("[environment]\ndocker_image = 'pinned:one'\n", encoding="utf-8")
     calls = []
     reports = []
+    _configure_export(monkeypatch)
 
     def run_profile(args):
         """Record each profile invocation and return a passing exported result."""
@@ -69,6 +78,7 @@ def test_run_pair_fails_when_trace_export_is_rejected_but_keeps_report(tmp_path,
     task.mkdir()
     (task / "task.toml").write_text("[environment]\ndocker_image = 'pinned:one'\n", encoding="utf-8")
     reports = []
+    _configure_export(monkeypatch)
 
     monkeypatch.setattr(paired_cli, "load_profiles", lambda _: _catalog())
     monkeypatch.setattr(paired_cli, "_image_identity", lambda _: {"reference": "pinned:one", "image_id": "sha256:abc"})
@@ -113,6 +123,7 @@ def test_run_pair_stops_if_any_task_input_changes_between_profiles(tmp_path, mon
     instruction = task / "instruction.md"
     instruction.write_text("first version", encoding="utf-8")
     calls = []
+    _configure_export(monkeypatch)
 
     monkeypatch.setattr(paired_cli, "load_profiles", lambda _: _catalog())
     monkeypatch.setattr(paired_cli, "_image_identity", lambda _: {"reference": "pinned:one", "image_id": "sha256:abc"})
@@ -139,6 +150,7 @@ def test_run_pair_refuses_to_overwrite_existing_run(tmp_path, monkeypatch):
     (task / "task.toml").write_text("[environment]\ndocker_image = 'pinned:one'\n", encoding="utf-8")
     existing = tmp_path / "runs" / "luna-high"
     existing.mkdir(parents=True)
+    _configure_export(monkeypatch)
     monkeypatch.setattr(paired_cli, "load_profiles", lambda _: _catalog())
     monkeypatch.setattr(paired_cli, "_image_identity", lambda _: {"reference": "pinned:one", "image_id": "sha256:abc"})
     monkeypatch.setattr(cli, "run_profile", lambda _: (_ for _ in ()).throw(AssertionError("trial must not start")))
@@ -149,3 +161,45 @@ def test_run_pair_refuses_to_overwrite_existing_run(tmp_path, monkeypatch):
         assert "fresh run ID" in str(error)
     else:
         raise AssertionError("existing run output was accepted")
+
+
+def test_run_pair_rejects_missing_export_settings_before_starting_trials(tmp_path, monkeypatch):
+    """Fail before Harbor or output creation when required Langfuse settings are absent."""
+    task = tmp_path / "task-1"
+    task.mkdir()
+    (task / "task.toml").write_text("[environment]\ndocker_image = 'pinned:one'\n", encoding="utf-8")
+    for key in ("LANGFUSE_BASE_URL", "LANGFUSE_HOST", "LANGFUSE_PRIVATE_BASE_URL",
+                "LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setattr(paired_cli, "load_profiles", lambda _: _catalog())
+    monkeypatch.setattr(paired_cli, "_image_identity", lambda _: (_ for _ in ()).throw(AssertionError("Docker inspection must not run")))
+    monkeypatch.setattr(cli, "run_profile", lambda _: (_ for _ in ()).throw(AssertionError("Harbor must not run")))
+
+    try:
+        paired_cli.run_pair(_args(tmp_path, task))
+    except ValueError as error:
+        assert "configuration_missing" in str(error)
+    else:
+        raise AssertionError("missing Langfuse settings were accepted")
+
+    assert not (tmp_path / "runs").exists()
+
+
+def test_run_pair_rejects_export_endpoint_different_from_report_project(tmp_path, monkeypatch):
+    """Reject a destination mismatch before invoking Docker or creating run output."""
+    task = tmp_path / "task-1"
+    task.mkdir()
+    (task / "task.toml").write_text("[environment]\ndocker_image = 'pinned:one'\n", encoding="utf-8")
+    _configure_export(monkeypatch, "http://127.0.0.1:3001")
+    monkeypatch.setattr(paired_cli, "load_profiles", lambda _: _catalog())
+    monkeypatch.setattr(paired_cli, "_image_identity", lambda _: (_ for _ in ()).throw(AssertionError("Docker inspection must not run")))
+    monkeypatch.setattr(cli, "run_profile", lambda _: (_ for _ in ()).throw(AssertionError("Harbor must not run")))
+
+    try:
+        paired_cli.run_pair(_args(tmp_path, task))
+    except ValueError as error:
+        assert "must match" in str(error)
+    else:
+        raise AssertionError("mismatched Langfuse destination was accepted")
+
+    assert not (tmp_path / "runs").exists()

@@ -6,6 +6,7 @@ runtime_root: /opt/app-foundation
 components:
   governance:
     instruction_paths: [../AGENTS.md]
+  # Select only in a task-specific profile that runs the Speckit workflow.
   speckit:
     skills: [../.codex/skills/speckit-run]
   codex-runtime:
@@ -51,16 +52,16 @@ profiles:
   - <<: *common
     configuration_id: foundation
     mode: foundation
-    components: [governance, speckit, codex-runtime, semble, codegraph, lsp]
+    components: [governance, codex-runtime, semble, codegraph, lsp]
 
   - <<: *common
     configuration_id: foundation-minus-semble
     mode: ablation
     base_profile: foundation
-    components: [governance, speckit, codex-runtime, codegraph, lsp]
+    components: [governance, codex-runtime, codegraph, lsp]
 
   - <<: *common
     configuration_id: foundation-plus-specify
     mode: experimental
     base_profile: foundation
-    components: [governance, speckit, codex-runtime, semble, codegraph, lsp, specify-skill]
+    components: [governance, codex-runtime, semble, codegraph, lsp, specify-skill]
