@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import sys
 from pathlib import Path
 from typing import Mapping
@@ -43,3 +44,10 @@ def target_execution_env(target_root: Path) -> dict[str, str]:
         env["VIRTUAL_ENV"] = str(target_venv)
     env["PATH"] = os.pathsep.join(entries)
     return env
+
+
+def target_python(target_root: Path) -> Path | None:
+    """Find preinstalled target Python in its virtualenv or on its clean PATH."""
+    path = target_execution_env(target_root)["PATH"]
+    executable = shutil.which("python", path=path) or shutil.which("python3", path=path)
+    return Path(executable).absolute() if executable else None

@@ -16,6 +16,7 @@ HARBOR_VERSION = "0.27.0"
 CODEX_VERSION = "0.171.0"
 _PATH_IDENTIFIER = TypeAdapter(PathIdentifier)
 _CODEX_SETTINGS = ("model_auto_compact_token_limit", "tool_output_token_limit", "compact_prompt")
+PREFLIGHT_AGENT = "benchmark_execution.harbor_preflight:PreflightCodex"
 
 
 def _resolve_tasks(task_paths: Sequence[Path]) -> list[dict[str, str]]:
@@ -112,6 +113,11 @@ def build_harbor_config(
     if codex_config:
         agent_options["config"] = codex_config
 
+    agent_route: dict[str, Any] = {"name": "codex"}
+    if "hooks" in codex_config or "semble" in servers:
+        agent_route = {"import_path": PREFLIGHT_AGENT,
+                       "env": {"BENCHMARK_FOUNDATION_ROOT": str(catalog.runtime_root)}}
+
     job: dict[str, Any] = {
         "job_name": _PATH_IDENTIFIER.validate_python(job_name),
         "jobs_dir": str(jobs_dir.resolve()),
@@ -120,7 +126,7 @@ def build_harbor_config(
         "tasks": tasks,
         "extra_instruction_paths": instructions,
         "agents": [{
-            "name": "codex",
+            **agent_route,
             "model_name": profile.model,
             "override_timeout_sec": profile.timeout_seconds,
             "kwargs": agent_options,

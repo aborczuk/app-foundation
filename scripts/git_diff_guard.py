@@ -18,6 +18,8 @@ DEFAULT_MAX_OUTPUT_LINES = 200
 def _build_parser() -> argparse.ArgumentParser:
     """Build CLI parser for guarded git diff execution."""
     parser = argparse.ArgumentParser(prog="git_diff_guard")
+    parser.add_argument("--target-root", type=Path, default=REPO_ROOT, help="Checkout to diff.")
+    parser.add_argument("--check", action="store_true", help="Check changed lines for whitespace errors.")
     parser.add_argument(
         "--max-lines",
         type=int,
@@ -58,25 +60,25 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _normalize_repo_path(raw_path: str) -> str:
+def _normalize_repo_path(raw_path: str, target_root: Path) -> str:
     """Normalize a path to repo-relative POSIX form and enforce repo locality."""
     candidate = Path(raw_path).expanduser()
     if not candidate.is_absolute():
-        candidate = (REPO_ROOT / candidate).resolve(strict=False)
+        candidate = (target_root / candidate).resolve(strict=False)
     else:
         candidate = candidate.resolve(strict=False)
     try:
-        return candidate.relative_to(REPO_ROOT).as_posix()
+        return candidate.relative_to(target_root).as_posix()
     except ValueError as exc:
         raise ValueError(f"path is outside repo root: {raw_path}") from exc
 
 
-def _resolve_paths(raw_paths: Sequence[str]) -> list[str]:
+def _resolve_paths(raw_paths: Sequence[str], target_root: Path) -> list[str]:
     """Normalize and de-duplicate repo-local paths while preserving order."""
     seen: set[str] = set()
     resolved: list[str] = []
     for raw in raw_paths:
-        normalized = _normalize_repo_path(raw)
+        normalized = _normalize_repo_path(raw, target_root)
         if normalized in seen:
             continue
         seen.add(normalized)
@@ -89,7 +91,9 @@ def _build_git_diff_command(args: argparse.Namespace, paths: Sequence[str]) -> l
     command: list[str] = ["git", "diff", "--no-color"]
     if args.cached:
         command.append("--cached")
-    if args.name_only:
+    if args.check:
+        command.append("--check")
+    elif args.name_only:
         command.append("--name-only")
     elif args.patch:
         command.append(f"--unified={args.unified}")
@@ -139,8 +143,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("ERROR: --stat and --patch are mutually exclusive", file=sys.stderr)
         return 2
 
+    target_root = args.target_root.expanduser().resolve()
     try:
-        paths = _resolve_paths(args.paths)
+        paths = _resolve_paths(args.paths, target_root)
     except ValueError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2
@@ -148,7 +153,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     command = _build_git_diff_command(args, paths)
     result = subprocess.run(
         command,
-        cwd=str(REPO_ROOT),
+        cwd=str(target_root),
         check=False,
         capture_output=True,
         text=True,

@@ -17,7 +17,7 @@ from typing import Any, Literal
 from pydantic import TypeAdapter
 
 from benchmark_execution.config import ProfileCatalog
-from benchmark_execution.harbor_adapter import HARBOR_VERSION, build_harbor_config
+from benchmark_execution.harbor_adapter import HARBOR_VERSION, PREFLIGHT_AGENT, build_harbor_config
 from benchmark_execution.langfuse_export import LANGFUSE_ENV_KEYS
 from benchmark_execution.models import PathIdentifier, PositiveSeconds
 from benchmark_execution.workflow_events import WORKFLOW_LOG_ENV, WORKFLOW_LOG_NAME
@@ -148,6 +148,10 @@ async def _launch_attempt(
     environment.update(trace_env)
     environment[WORKFLOW_LOG_ENV] = str(directory / WORKFLOW_LOG_NAME)
     environment["HARBOR_TELEMETRY"] = "off"
+    if any(agent.get("import_path") == PREFLIGHT_AGENT for agent in task_config["agents"]):
+        environment["PYTHONPATH"] = os.pathsep.join(filter(None, (
+            str(Path(__file__).resolve().parents[1]), environment.get("PYTHONPATH"),
+        )))
     started_at_ns = time.time_ns()
     started = time.monotonic()
 

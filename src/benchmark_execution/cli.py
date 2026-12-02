@@ -5,10 +5,12 @@ import asyncio
 import json
 import sys
 from collections import Counter
+from dataclasses import asdict
 from pathlib import Path
 from uuid import uuid4
 
 from benchmark_execution.config import load_profiles
+from benchmark_execution.failure_summary import FAILURE_SUMMARY_FILE, collect_failures
 from benchmark_execution.models import TaskRunIdentity
 from benchmark_execution.results import collect_result, write_result
 from benchmark_execution.runner import export_persisted_attempt, run_batch
@@ -39,12 +41,20 @@ def _run(args: argparse.Namespace) -> int:
         output_root=args.output_dir, run_id=run_id, wall_timeout_seconds=args.wall_timeout,
     ))
     bundles = []
+    failures: dict[str, dict[str, object]] = {}
     for attempt in attempts:
         identity = TaskRunIdentity(
             run_id=run_id, task_id=attempt.task_id, configuration_id=args.profile, trace_id=attempt.trace_id,
         )
         result = collect_result(identity, attempt)
         bundles.append(write_result(result, attempt))
+        groups = collect_failures(attempt.directory)
+        evidence = attempt.directory / FAILURE_SUMMARY_FILE
+        evidence.write_text(json.dumps([asdict(group) for group in groups], indent=2) + "\n", encoding="utf-8")
+        failures[attempt.task_id] = {
+            "count": sum(group.count for group in groups), "evidence": str(evidence),
+            "top_failure": asdict(groups[0]) if groups else None,
+        }
         outcomes[result.verifier_result.status] += 1
 
     summary = {
@@ -52,6 +62,7 @@ def _run(args: argparse.Namespace) -> int:
         "configuration_id": args.profile,
         "result_directory": str(args.output_dir.resolve() / run_id / args.profile),
         "outcomes": dict(sorted(outcomes.items())),
+        "tool_failures": failures,
     }
     if args.export_langfuse:
         model = catalog.profile(args.profile).model

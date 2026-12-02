@@ -55,7 +55,7 @@ The example's `codex-runtime` component supplies the Codex compaction threshold 
 
 ### Prebuilt Semble index
 
-For a steady-state comparison, layer [benchmark-semble.Dockerfile](../config/benchmark-semble.Dockerfile) on the pinned task image. It prepares the index in the container user's default Semble cache, which is accessible from the Codex MCP subprocess with its filtered environment. The build verifies a fresh process loads the saved index with networking disabled. Build it for the same container user, checkout, and paths Harbor will use. Supply `FOUNDATION_ROOT` and `SEMBLE_REPO` as build arguments when those paths differ from `/opt/app-foundation` and `/app`. Use the resulting image for both profiles. Use the original image and record indexing separately for a cold-start comparison.
+For a steady-state comparison, layer [benchmark-semble.Dockerfile](../config/benchmark-semble.Dockerfile) on the pinned task image. It uses the image's Semble cache settings, which the benchmark forwards to the Codex stdio server. The build verifies a fresh process loads the saved index with networking disabled. Build it for the same container user and checkout Harbor will use, then pin that image for both profiles. Supply `FOUNDATION_ROOT` and `SEMBLE_REPO` as build arguments when those paths differ from `/opt/app-foundation` and `/app`.
 
 ```sh
 docker build --file config/benchmark-semble.Dockerfile \
@@ -65,7 +65,7 @@ docker build --file config/benchmark-semble.Dockerfile \
 
 ### Validate a separate checkout
 
-Use the target's existing environment and validation command. For a pytest target with a preinstalled `.venv`, run the guard from the separate Foundation installation. Add `--python /path/to/target/python` after `run` to select a different target interpreter. Use the same target root with `show` to find the logs.
+Use the target's existing environment and validation command. Run the pytest guard from the separate Foundation installation. It uses the target's preinstalled `.venv` or the task image's Python on `PATH`. Add `--python /path/to/target/python` after `run` to select a different target interpreter. Use the same target root with `show` to find the logs.
 
 ```sh
 uv run --project "$FOUNDATION_ROOT" --no-sync python "$FOUNDATION_ROOT/scripts/pytest_guard.py" \
@@ -91,6 +91,10 @@ uv run --no-sync benchmark-run \
 ```
 
 Repeat `--task` for a batch. Use the same run ID across profiles to group a comparison and a fresh run ID to repeat a profile. The runner reserves the run and profile directory so a repeat cannot overwrite previous evidence. Keep the task, image, verifier, model, reasoning and timeouts fixed. Use `foundation-minus-semble` to remove one component or `foundation-plus-specify` to add an experimental skill. Further variants are YAML catalog changes.
+
+For profiles with Foundation shell hooks or Semble, Harbor runs the applicable checks inside the task container during agent setup. It checks the bounded Git diff redirect, pytest collection for Python targets, and a fresh Semble MCP search against the prebuilt cache. A failure stops the trial before Codex makes a model request. The outcomes are in `harbor/trial/<trial>/agent/foundation-preflight.jsonl`.
+
+Each task writes `tool-failures.json` with counts and links to the first diagnostic for each error. The local HTML comparison shows these groups alongside model and tool timings, including for earlier runs with retained logs.
 
 Each attempt writes `<output-dir>/<run-id>/<profile>/<task>/result.json`. Compare `verifier_result`, `wall_clock_seconds`, `usage_totals` and `component_breakdown` across the attempts. `harbor-config.json` records the resolved job and its trace context. `harbor.log` and `harbor/trial/` contain the launcher, trial and independent verifier evidence. Harbor copies the captured Codex stream, trajectory and available Codex session JSONL under the trial's `agent/` directory. It also copies `benchmark-workflow.jsonl` there when instrumented foundation commands ran. Other agent paths outside the Harbor run are outside this collection boundary.
 

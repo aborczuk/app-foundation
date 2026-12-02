@@ -34,7 +34,7 @@ def _build_parser() -> argparse.ArgumentParser:
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     run = subparsers.add_parser("run", help="Run pytest with compact output and full log capture")
-    run.add_argument("--python", type=Path, help="Preinstalled target Python (default: target .venv/bin/python).")
+    run.add_argument("--python", type=Path, help="Preinstalled target Python (defaults to target .venv or PATH).")
     run.add_argument(
         "--log-dir",
         type=Path,
@@ -115,6 +115,12 @@ def _build_pytest_command(pytest_args: Sequence[str], *, python: Path | None = N
 def _summary_line(output: str, *, exit_code: int) -> str:
     """Return the best compact summary line for a pytest run."""
     lines = [line.rstrip() for line in output.splitlines() if line.strip()]
+    if exit_code == 4:
+        diagnostic = next((line for line in lines if "pytest: error:" in line), None)
+        if diagnostic is None:
+            diagnostic = next((line for line in lines if line.startswith("ERROR:")), None)
+        if diagnostic:
+            return diagnostic[:400]
     for line in reversed(lines):
         if SUMMARY_LINE_PATTERN.match(line.strip()):
             return line.strip()
@@ -259,15 +265,15 @@ def _run_guarded_pytest(args: argparse.Namespace) -> int:
     """Execute guarded pytest, write full logs, and print compact failure output."""
     if str(REPO_ROOT) not in sys.path:
         sys.path.insert(0, str(REPO_ROOT))
-    from uv_env import repo_uv_env, target_execution_env
+    from uv_env import repo_uv_env, target_execution_env, target_python
 
     target_root = args.target_root
     external = target_root != REPO_ROOT
     python = args.python
     if external or python is not None:
-        python = target_root / (python or Path(".venv/bin/python")).expanduser()
-        if not python.is_file() or not os.access(python, os.X_OK):
-            print(f"ERROR: target Python is not executable: {python}. Pass --python.", file=sys.stderr)
+        python = target_root / python.expanduser() if python is not None else target_python(target_root)
+        if python is None or not python.is_file() or not os.access(python, os.X_OK):
+            print(f"ERROR: target Python is not executable: {python or target_root}. Pass --python.", file=sys.stderr)
             return 2
         command = _build_pytest_command(args.pytest_args, python=python)
     else:

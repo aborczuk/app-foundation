@@ -95,6 +95,11 @@ def test_foundation_passes_native_codex_settings_and_portable_hooks(tmp_path: Pa
         ],
     }
     assert base["mcp_servers"] == []
+    assert base["name"] == "codex"
+    assert "import_path" not in base
+    assert full["import_path"] == readers_job["agents"][0]["import_path"]
+    assert full["import_path"] == "benchmark_execution.harbor_preflight:PreflightCodex"
+    assert "name" not in full
     assert reduced["kwargs"] == full["kwargs"]
     assert hooks_only["kwargs"] == full["kwargs"]
     assert hooks_only["mcp_servers"] == []

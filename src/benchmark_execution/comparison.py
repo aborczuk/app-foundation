@@ -3,11 +3,12 @@
 import argparse
 from html import escape
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 from pydantic import TypeAdapter
 
 from benchmark_execution.codex_timings import TIMING_FILE, CodexTimings
+from benchmark_execution.failure_summary import collect_failures
 from benchmark_execution.models import BenchmarkResult, PathIdentifier
 
 _IDENTIFIER = TypeAdapter(PathIdentifier)
@@ -77,6 +78,20 @@ def _timeline(profile: str, evidence: CodexTimings) -> str:
 <tbody>{''.join(rows)}</tbody></table></div></section>"""
 
 
+def _failures(profile: str, directory: Path, run: Path) -> str:
+    """Render error counts and link to the first local diagnostic in each group."""
+    rows = []
+    prefix = directory.relative_to(run)
+    for group in collect_failures(directory):
+        link = quote((prefix / group.path).as_posix())
+        rows.append(f'<tr><td>{escape(group.tool)}</td><td>{escape(group.reason)}</td>'
+                    f'<td class="number">{group.count}</td><td><a href="{link}#L{group.line}">'
+                    f'Line {group.line}</a></td></tr>')
+    table = ('<table><thead><tr><th>Tool</th><th>First error</th><th>Count</th><th>Evidence</th>'
+             f'</tr></thead><tbody>{"".join(rows)}</tbody></table>') if rows else '<p>No failures in the retained logs.</p>'
+    return f'<section><h3>{escape(profile)}</h3>{table}</section>'
+
+
 def save_comparison(output_dir: Path, run_id: str, task_id: str, control: str, variant: str, project_url: str) -> Path:
     """Join both profiles under one run and task and save a portable, credential-free report."""
     for identifier in (run_id, task_id, control, variant):
@@ -90,6 +105,7 @@ def save_comparison(output_dir: Path, run_id: str, task_id: str, control: str, v
     run = output_dir / run_id
     results = []
     timelines = []
+    failures = []
     for profile in (control, variant):
         directory = run / profile / task_id
         result = BenchmarkResult.model_validate_json((directory / "result.json").read_bytes())
@@ -103,6 +119,7 @@ def save_comparison(output_dir: Path, run_id: str, task_id: str, control: str, v
         except FileNotFoundError:
             timings = CodexTimings(gap="Timing evidence unavailable for this bundle.")
         timelines.append(_timeline(profile, timings))
+        failures.append(_failures(profile, directory, run))
 
     first, second = map(_summary, results)
     rows = "".join(f"<tr><th scope='row'>{escape(label)}</th>"
@@ -118,7 +135,8 @@ def save_comparison(output_dir: Path, run_id: str, task_id: str, control: str, v
 <table><thead><tr><th>Measurement</th>{headers}</tr></thead><tbody>{rows}</tbody></table>
 <h2>Model and tool timings</h2><p>Offsets start at each profile’s first observation. Model durations estimate elapsed
 time between recorded Codex events and can include orchestration and tool execution. Provider inference time is unavailable.
-Timing rows can overlap. Cached input is included in input totals.</p><div class="pair">{''.join(timelines)}</div></main></html>
+Timing rows can overlap. Cached input is included in input totals.</p><div class="pair">{''.join(timelines)}</div>
+<h2>Tool and setup failures</h2><div class="pair">{''.join(failures)}</div></main></html>
 """, encoding="utf-8")
     return report
 

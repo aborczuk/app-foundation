@@ -8,6 +8,8 @@ import shlex
 import sys
 from pathlib import Path
 
+from hook_guard_command import command_arguments, guarded_command, tool_directory
+
 _GIT_SCOPE_FLAGS = {"-C", "--git-dir", "--work-tree"}
 
 
@@ -26,18 +28,22 @@ def _emit_deny(reason: str) -> None:
     )
 
 
-def _contains_git_diff_invocation(tokens: list[str]) -> bool:
-    """Return whether command tokens contain a direct `git diff` invocation."""
+def _git_diff_invocation(tokens: list[str], cwd: Path) -> tuple[Path, list[str]] | None:
+    """Locate a direct diff and resolve its Git working directory."""
     for index, token in enumerate(tokens):
         if Path(token).name != "git":
             continue
+        target = cwd
         cursor = index + 1
         while cursor < len(tokens):
             current = tokens[cursor]
             if current in _GIT_SCOPE_FLAGS:
+                if current == "-C" and cursor + 1 < len(tokens):
+                    target = target / tokens[cursor + 1]
                 cursor += 2
                 continue
             if current.startswith("-C") and current != "-C":
+                target = target / current[2:]
                 cursor += 1
                 continue
             if current.startswith("-"):
@@ -45,8 +51,21 @@ def _contains_git_diff_invocation(tokens: list[str]) -> bool:
                 continue
             break
         if cursor < len(tokens) and tokens[cursor] == "diff":
-            return True
-    return False
+            return target.resolve(), command_arguments(tokens, cursor + 1)
+    return None
+
+
+def _guard_arguments(args: list[str]) -> list[str]:
+    """Preserve the supported diff modes and explicitly separated paths."""
+    separator = args.index("--") if "--" in args else len(args)
+    options = [arg for arg in args[:separator]
+               if arg in {"--cached", "--check", "--stat", "--name-only", "--patch"}
+               or arg.startswith("--unified=")]
+    if "--staged" in args[:separator]:
+        options.append("--cached")
+    if separator < len(args) and not {"--check", "--stat", "--name-only", "--patch"}.intersection(options):
+        options.append("--patch")
+    return [*options, *args[separator:]]
 
 
 def _uses_git_diff_guard(tokens: list[str]) -> bool:
@@ -70,15 +89,15 @@ def main() -> int:
     except ValueError:
         return 0
 
-    if not _contains_git_diff_invocation(tokens):
+    invocation = _git_diff_invocation(tokens, tool_directory(payload))
+    if invocation is None:
         return 0
     if _uses_git_diff_guard(tokens):
         return 0
 
-    _emit_deny(
-        "Direct git diff calls are denied. Use `python scripts/git_diff_guard.py [diff args]` "
-        "(or `uv run --no-sync python scripts/git_diff_guard.py [diff args]`) so output stays bounded."
-    )
+    target, args = invocation
+    replacement = guarded_command("git_diff_guard.py", target, _guard_arguments(args))
+    _emit_deny(f"Direct git diff calls are denied. Use `{replacement}` so output stays bounded.")
     return 0
 
 

@@ -8,6 +8,8 @@ import shlex
 import sys
 from pathlib import Path
 
+from hook_guard_command import command_arguments, guarded_command, tool_directory
+
 
 def _emit_deny(reason: str) -> None:
     """Emit a deny decision payload for the hook runtime."""
@@ -24,14 +26,12 @@ def _emit_deny(reason: str) -> None:
     )
 
 
-def _contains_pytest_invocation(tokens: list[str]) -> bool:
-    """Return whether a bash command token list invokes pytest directly."""
+def _pytest_arguments(tokens: list[str]) -> list[str] | None:
+    """Locate a direct pytest invocation and its arguments."""
     for index, token in enumerate(tokens):
-        if token == "pytest":
-            return True
-        if token == "-m" and index + 1 < len(tokens) and tokens[index + 1] == "pytest":
-            return True
-    return False
+        if Path(token).name == "pytest":
+            return command_arguments(tokens, index + 1)
+    return None
 
 
 def _uses_pytest_guard(tokens: list[str]) -> bool:
@@ -55,18 +55,15 @@ def main() -> int:
     except ValueError:
         return 0
 
-    if not _contains_pytest_invocation(tokens):
+    args = _pytest_arguments(tokens)
+    if args is None:
         return 0
     if _uses_pytest_guard(tokens):
         return 0
 
-    _emit_deny(
-        "Direct pytest calls are denied. Use `edit_validate --paths <paths> --tests <pytest selectors>` "
-        "for normal workflow, or "
-        "`uv run --no-sync python scripts/pytest_guard.py run -- <pytest args>` "
-        "(for example `uv run --no-sync python scripts/pytest_guard.py run -- tests/unit/test_x.py -k case_name`) "
-        "so output remains compact and full logs are persisted to file."
-    )
+    target = tool_directory(payload)
+    replacement = guarded_command("pytest_guard.py", target, ["run", "--", *args])
+    _emit_deny(f"Direct pytest calls are denied. Use `{replacement}` for compact output and full logs on disk.")
     return 0
 
 
