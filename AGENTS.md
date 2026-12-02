@@ -85,11 +85,20 @@ Resolve helper scripts and their uv project from the Foundation root, which defa
 1. Use Semble `search(query, repo=<task-repo-root>, top_k=5, max_snippet_lines=10)` for a first anchor. Use `find_related(file_path, line, repo=<task-repo-root>, top_k=5, max_snippet_lines=10)` for related code.
 2. Use CodeGraph for structural questions about the anchored symbol. The guarded CLI supports `read_code.py find name|pattern|variable <query>` and `read_code.py analyze callers|calls|impact <symbol>`. Run `uv run --no-sync python scripts/read_code.py analyze status` for the upstream index state.
 3. Read the exact source with `uv run --no-sync python scripts/read_code.py window <file> <start> <end>`. Keep each window at 80 lines or fewer. For Markdown, use `scripts/read_markdown.py --headings <file>` or `scripts/read_markdown.py <file> "<exact heading>"`. Direct shell reads and broad text searches are denied by the repository hooks.
+   - Do not probe the hooks with `rg`, broad shell searches, oversized source windows, or raw `git diff`; these are rejected and counted as tool failures. A source window is 80 lines inclusive, so require `end - start + 1 <= 80`; split wider spans into multiple calls. Use Semble for discovery, bounded windows for source, and the Foundation `scripts/git_diff_guard.py` for diffs.
 4. If Semble MCP is unavailable, use `uv run --no-sync python scripts/read_code.py context "<query>" --path <file>` or the Semble CLI with `SEMBLE_CACHE_LOCATION=.codegraphcontext/semble-cache`. Use `--next-candidate` or `--candidate-index N` to move through results. Request `--inline-body` after the bounded context call for the same query.
 5. If CodeGraph reports pending files or is unavailable, use a bounded disk window for current content. CodeGraph reconciles edits itself, including edits made while disconnected. Installation and one-time initialization are documented in the [CodeGraph quickstart](specs/064-replace-cgc-codegraph/quickstart.md).
 
+### Benchmark task containers
+
+- In Harbor benchmark containers, this Foundation `AGENTS.md` is appended to the task instructions. It may not exist inside the task checkout (usually `/app`); follow the injected instructions instead of trying to read `/app/AGENTS.md`.
+- Keep the task checkout as the tool working directory, but invoke Foundation helpers through `BENCHMARK_FOUNDATION_ROOT`, for example `uv run --project "$BENCHMARK_FOUNDATION_ROOT" --no-sync python "$BENCHMARK_FOUNDATION_ROOT/scripts/read_code.py" window /app/path/to/file.py 1 80`. Never run Foundation scripts via relative paths or bare `uv run` from the task checkout: that can create an empty task-local `.venv` and make later test commands select Python without pytest.
+- Discover task files and test paths from Semble or the repository's own configuration; do not guess paths.
+- Run focused acceptance tests and checks configured by the task repository. Do not apply Foundation-only Pyright, Ruff, or docstring policies to unrelated external repositories unless that repository explicitly configures them.
+- To inspect a failed pytest run, pass its printed log path as `pytest_guard.py show --log <log-path>`; do not pass the path as a positional argument.
+
 - Edit-done checklist:
   - targeted tests for the touched behavior via `scripts/pytest_guard.py`
-  - static type diagnostics via `scripts/pyright_guard.py` / `codebase-lsp`
-  - lint via `scripts/ruff_guard.py` and docstrings via `scripts/validate_python_docstrings.py`
+  - static type diagnostics via `scripts/pyright_guard.py` / `codebase-lsp` when configured for the target repository
+  - lint via `scripts/ruff_guard.py` and docstrings via `scripts/validate_python_docstrings.py` when configured for the target repository
   - commit the coherent edit unit and push when syncing the branch

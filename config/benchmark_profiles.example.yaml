@@ -1,7 +1,7 @@
 schema_version: 1
 preinstalled_agent: true
-# Linux path inside the task image. "." uses its working directory.
-runtime_root: .
+# Linux path inside the task image where the pinned Foundation runtime is installed.
+runtime_root: /opt/app-foundation
 
 components:
   governance:

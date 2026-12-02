@@ -99,14 +99,17 @@ def test_foundation_passes_native_codex_settings_and_portable_hooks(tmp_path: Pa
     assert "import_path" not in base
     assert full["import_path"] == readers_job["agents"][0]["import_path"]
     assert full["import_path"] == "benchmark_execution.harbor_preflight:PreflightCodex"
+    assert full["env"]["UV_PROJECT_ENVIRONMENT"] == "/opt/shared runtime/.venv"
+    assert "UV_PROJECT_ENVIRONMENT" not in base.get("env", {})
     assert "name" not in full
     assert reduced["kwargs"] == full["kwargs"]
     assert hooks_only["kwargs"] == full["kwargs"]
     assert hooks_only["mcp_servers"] == []
 
 
-def test_maps_identical_tasks_to_distinct_variants(tmp_path: Path) -> None:
+def test_maps_identical_tasks_to_distinct_variants(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Map task inputs, agent pins, component selection, and runtime bounds."""
+    monkeypatch.setenv("CODEX_AUTH_JSON_PATH", str(tmp_path / "missing-auth.json"))
     (tmp_path / "AGENTS.md").write_text("Instructions", encoding="utf-8")
     skill = tmp_path / "skills" / "workflow"
     skill.mkdir(parents=True)
@@ -140,6 +143,27 @@ def test_maps_identical_tasks_to_distinct_variants(tmp_path: Path) -> None:
     assert base["agents"][0]["mcp_servers"] == reduced["agents"][0]["mcp_servers"] == []
     assert "verifier" not in base
     assert "env" not in agent
+
+
+def test_forwards_existing_codex_login_to_both_profiles(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Select the same existing Codex login for baseline and Foundation trials."""
+    auth_file = tmp_path / "auth.json"
+    auth_file.write_text("{}", encoding="utf-8")
+    monkeypatch.setenv("CODEX_AUTH_JSON_PATH", str(auth_file))
+    profile_directory = Path(__file__).resolve().parents[2] / "config"
+    catalog = load_profiles(profile_directory / "benchmark_profiles.example.yaml")
+    options = {
+        "profile_directory": profile_directory,
+        "jobs_dir": tmp_path / "jobs",
+        "job_name": "trial",
+    }
+    task = _task(tmp_path, "task-a")
+
+    baseline = build_harbor_config(catalog, "baseline", [task], **options)["agents"][0]
+    foundation = build_harbor_config(catalog, "foundation", [task], **options)["agents"][0]
+
+    assert baseline["env"]["CODEX_AUTH_JSON_PATH"] == str(auth_file.resolve())
+    assert foundation["env"]["CODEX_AUTH_JSON_PATH"] == str(auth_file.resolve())
 
 
 def test_rejects_missing_inputs_and_duplicate_tasks(tmp_path: Path) -> None:

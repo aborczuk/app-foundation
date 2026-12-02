@@ -1,6 +1,7 @@
 """Map the benchmark catalog to the pinned Harbor CLI's job configuration."""
 
 import json
+import os
 import shlex
 import tomllib
 from collections.abc import Sequence
@@ -58,6 +59,19 @@ def _load_hooks(path: Path, runtime_root: PurePosixPath) -> dict[str, Any]:
     return hooks
 
 
+def _codex_auth_env() -> dict[str, str]:
+    """Pass an existing host Codex login path to Harbor without copying its contents into config."""
+    configured_path = os.environ.get("CODEX_AUTH_JSON_PATH")
+    if configured_path:
+        auth_file = Path(configured_path).expanduser()
+    else:
+        codex_home = Path(os.environ.get("CODEX_HOME", Path.home() / ".codex")).expanduser()
+        auth_file = codex_home / "auth.json"
+    if not auth_file.is_file():
+        return {}
+    return {"CODEX_AUTH_JSON_PATH": str(auth_file.resolve())}
+
+
 def build_harbor_config(
     catalog: ProfileCatalog,
     profile_id: str,
@@ -67,7 +81,7 @@ def build_harbor_config(
     jobs_dir: Path,
     job_name: str,
 ) -> dict[str, Any]:
-    """Build a credential-free job with the task's starting state and catalog's install policy."""
+    """Build a job with the task's starting state and catalog's install policy."""
     profile = catalog.profile(profile_id)
     tasks = _resolve_tasks(task_paths)
     instructions: list[str] = []
@@ -113,10 +127,14 @@ def build_harbor_config(
     if codex_config:
         agent_options["config"] = codex_config
 
+    agent_env = _codex_auth_env()
     agent_route: dict[str, Any] = {"name": "codex"}
     if "hooks" in codex_config or "semble" in servers:
-        agent_route = {"import_path": PREFLIGHT_AGENT,
-                       "env": {"BENCHMARK_FOUNDATION_ROOT": str(catalog.runtime_root)}}
+        agent_env["BENCHMARK_FOUNDATION_ROOT"] = str(catalog.runtime_root)
+        agent_env["UV_PROJECT_ENVIRONMENT"] = str(catalog.runtime_root / ".venv")
+        agent_route = {"import_path": PREFLIGHT_AGENT, "env": agent_env}
+    elif agent_env:
+        agent_route["env"] = agent_env
 
     job: dict[str, Any] = {
         "job_name": _PATH_IDENTIFIER.validate_python(job_name),

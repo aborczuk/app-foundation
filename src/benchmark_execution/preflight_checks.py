@@ -122,6 +122,15 @@ def main() -> None:
     foundation = Path(sys.argv[1]).resolve()
     settings = json.loads(sys.argv[2])
     target = Path.cwd().resolve()
+    required_files = ("pyproject.toml", "uv.lock", "uv_env.py", "scripts/hook_pretool_dispatch.py")
+    missing = [name for name in required_files if not (foundation / name).is_file()]
+    if missing:
+        print(json.dumps({
+            "check": "Foundation runtime root",
+            "status": "failed",
+            "detail": f"{foundation} is missing required runtime files: {', '.join(missing)}",
+        }), flush=True)
+        return
     if server := settings["semble"]:
         _check("Semble cold cached MCP search", lambda: asyncio.run(asyncio.wait_for(_semble(server, target), 35)))
     hooks = [shlex.split(hook["command"]) for group in settings["hooks"] for hook in group["hooks"]]

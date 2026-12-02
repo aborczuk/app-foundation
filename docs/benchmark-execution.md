@@ -47,9 +47,15 @@ Set `environment.docker_image` in the task's `task.toml` to the resulting image.
 
 ### Foundation runtime in the task image
 
-Set `runtime_root` in the catalog to the Linux path of the prepared foundation checkout. The example uses `.`, meaning the task image's working directory. Semble and the LSP use `{runtime_root}` to find their executables. CodeGraph uses the preinstalled binary and starts `codegraph serve --mcp` against the task's working directory with telemetry disabled. Initialize that checkout with `codegraph init --yes --local-only .` in the prepared task environment when the task needs graph evidence. The server's watcher and checkout-local index handle subsequent edits. Keep profile source paths, such as `codex_hooks_path`, relative to the host catalog.
+Set `runtime_root` in the catalog to the Linux path of the prepared Foundation runtime. The example uses `/opt/app-foundation`, separate from the task checkout at `/app`. Semble and the LSP use `{runtime_root}` to find their executables. CodeGraph uses the preinstalled binary and starts `codegraph serve --mcp` against the task's working directory with telemetry disabled. Initialize that checkout with `codegraph init --yes --local-only .` in the prepared task environment when the task needs graph evidence. The server's watcher and checkout-local index handle subsequent edits. Keep profile source paths, such as `codex_hooks_path`, relative to the host catalog.
 
-Build the task image with `uv` on its PATH. Put a clean foundation checkout into the image at `runtime_root` and run `uv sync --locked --extra benchmark` there during the build. Include the checkout's `.codex/hooks/`, `scripts/`, and their tracked imports and supporting files. The image should build its own Linux environment. For tasks that exercise Speckit or repository edit governance, use that checkout as the task's working directory and retain its Git metadata and starting branch. For tasks with a separate application working directory, use an absolute `runtime_root`. Checkout-scoped guards track the repo containing the scripts.
+Build the task image with `uv` on its PATH. Add the pinned Foundation runtime at `runtime_root` and install its locked dependencies during the image build. The included [benchmark-foundation.Dockerfile](../config/benchmark-foundation.Dockerfile) layers the runtime onto an existing task image. For a steady-state comparison, start from a task image with the Semble index already warmed, then use the same final image for baseline and Foundation; otherwise Foundation preflight correctly fails before the trial starts. Set the build platform to match the task image, such as `linux/amd64`. For tasks that exercise Speckit or repository edit governance, use the Foundation checkout as the task's working directory and retain its Git metadata and starting branch. For tasks with a separate application working directory, keep the Foundation runtime at an absolute path. Checkout-scoped guards track the repo containing the scripts.
+
+```sh
+docker build --platform linux/amd64 --file config/benchmark-foundation.Dockerfile \
+  --build-arg TASK_IMAGE="$TASK_IMAGE" \
+  --tag benchmark-task:foundation .
+```
 
 The example's `codex-runtime` component supplies the Codex compaction threshold and prompt, the per-tool-result output limit, and the project's PreToolUse hooks. Hook commands run with the image runtime's Python environment. Select that component only for trusted task images and hook sources. Harbor uses Codex's noninteractive hook-trust bypass in those trials. The baseline omits that component and uses Codex defaults. [Codex hook configuration](https://learn.chatgpt.com/docs/hooks)
 
@@ -58,7 +64,7 @@ The example's `codex-runtime` component supplies the Codex compaction threshold 
 For a steady-state comparison, layer [benchmark-semble.Dockerfile](../config/benchmark-semble.Dockerfile) on the pinned task image. It uses the image's Semble cache settings, which the benchmark forwards to the Codex stdio server. The build verifies a fresh process loads the saved index with networking disabled. Build it for the same container user and checkout Harbor will use, then pin that image for both profiles. Supply `FOUNDATION_ROOT` and `SEMBLE_REPO` as build arguments when those paths differ from `/opt/app-foundation` and `/app`.
 
 ```sh
-docker build --file config/benchmark-semble.Dockerfile \
+docker build --platform linux/amd64 --file config/benchmark-semble.Dockerfile \
   --build-arg TASK_IMAGE="$TASK_IMAGE" \
   --tag benchmark-task:warm config
 ```
