@@ -71,6 +71,25 @@ def _task_hash(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _runner_fingerprint() -> dict[str, str]:
+    """Fingerprint the installed source package and its project dependency locks."""
+    project_root = Path(__file__).resolve().parents[2]
+    package_root = project_root / "src" / "benchmark_execution"
+    source_digest = hashlib.sha256()
+    for source in sorted(package_root.rglob("*.py")):
+        relative_path = source.relative_to(project_root).as_posix().encode("utf-8")
+        content = source.read_bytes()
+        source_digest.update(len(relative_path).to_bytes(8, "big"))
+        source_digest.update(relative_path)
+        source_digest.update(len(content).to_bytes(8, "big"))
+        source_digest.update(content)
+    return {
+        "package_sha256": source_digest.hexdigest(),
+        "pyproject_sha256": hashlib.sha256((project_root / "pyproject.toml").read_bytes()).hexdigest(),
+        "uv_lock_sha256": hashlib.sha256((project_root / "uv.lock").read_bytes()).hexdigest(),
+    }
+
+
 def _image_identity(path: Path) -> dict[str, str]:
     """Resolve the task's Docker image reference to its local immutable image ID."""
     task = tomllib.loads((path / "task.toml").read_text(encoding="utf-8"))
@@ -121,6 +140,7 @@ def run_pair(args: argparse.Namespace) -> tuple[int, dict[str, object]]:
     task_hashes = {path.name: _task_hash(path) for path in tasks}
     task_images = {path.name: _image_identity(path) for path in tasks}
     catalog_hash = hashlib.sha256(catalog_path.read_bytes()).hexdigest()
+    runner_fingerprint = _runner_fingerprint()
     run_id = _IDENTIFIER.validate_python(args.run_id or uuid4().hex)
     output_dir = args.output_dir.resolve()
     profiles_manifest: dict[str, object] = {}
@@ -132,6 +152,7 @@ def run_pair(args: argparse.Namespace) -> tuple[int, dict[str, object]]:
         "task_manifest_sha256": task_hashes,
         "task_images": task_images,
         "catalog_sha256": catalog_hash,
+        "runner_fingerprint": runner_fingerprint,
         "profiles": profiles_manifest,
         "reports": [],
     }
@@ -153,8 +174,9 @@ def run_pair(args: argparse.Namespace) -> tuple[int, dict[str, object]]:
                 return 2, manifest
             if ({path.name: _task_hash(path) for path in tasks} != task_hashes
                     or current_images != task_images
-                    or hashlib.sha256(catalog_path.read_bytes()).hexdigest() != catalog_hash):
-                manifest["input_error"] = "Benchmark catalog, task inputs, or resolved Docker image changed between paired runs"
+                    or hashlib.sha256(catalog_path.read_bytes()).hexdigest() != catalog_hash
+                    or _runner_fingerprint() != runner_fingerprint):
+                manifest["input_error"] = "Benchmark catalog, task inputs, Docker image, or runner changed between paired runs"
                 _write_manifest(manifest_path, manifest)
                 return 2, manifest
             code, summary = cli.run_profile(argparse.Namespace(

@@ -56,6 +56,9 @@ def test_run_pair_uses_same_inputs_exports_and_saves_report_and_manifest(tmp_pat
     assert all(call.export_langfuse for call in calls)
     assert all(call.task == calls[0].task and call.run_id == calls[0].run_id for call in calls)
     assert manifest["export_ok"] is True
+    runner_fingerprint = manifest["runner_fingerprint"]
+    assert isinstance(runner_fingerprint, dict)
+    assert set(runner_fingerprint) == {"package_sha256", "pyproject_sha256", "uv_lock_sha256"}
     assert len(reports) == 1
     assert (tmp_path / "runs" / "luna-high" / "paired-run.json").is_file()
 
