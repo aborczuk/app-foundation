@@ -148,7 +148,10 @@ def test_benchmark_command_reports_saved_results(tmp_path: Path, cli: Path, expo
     tasks = arguments["task_paths"]
     output = tmp_path / "runs"
     export_flags = ["--export-langfuse"] if export else []
-    environment = {key: value for key, value in os.environ.items() if not key.startswith("LANGFUSE_")}
+    environment = {
+        key: value for key, value in os.environ.items()
+        if not key.startswith("LANGFUSE_") and key not in {"CODEX_AUTH_JSON_PATH", "CODEX_HOME"}
+    }
     completed = subprocess.run([
         sys.executable, str(root / "scripts" / "benchmark_run.py"),
         "--config", str(root / "config" / "benchmark_profiles.example.yaml"),
@@ -156,6 +159,7 @@ def test_benchmark_command_reports_saved_results(tmp_path: Path, cli: Path, expo
         "--task", str(tasks[0]), "--task", str(tasks[1]), "--wall-timeout", "5", *export_flags,
     ], env=environment | {
         "PATH": f"{cli.parent}{os.pathsep}{os.environ['PATH']}",
+        "CODEX_AUTH_JSON_PATH": str(tmp_path / "missing-auth.json"),
         "LANGFUSE_SECRET_KEY": "never-print-or-propagate",
         "TRACEPARENT": "00-" + "a" * 32 + "-" + "b" * 16 + "-01",
         "TRACESTATE": "unrelated=vendor",

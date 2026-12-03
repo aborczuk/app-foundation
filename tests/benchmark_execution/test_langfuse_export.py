@@ -57,32 +57,20 @@ def _attributes(span: dict) -> dict:
     return {item["key"]: item["value"] for item in span["attributes"]}
 
 
-def test_export_attaches_codex_details_once(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Keep model and tool intervals on the benchmark trace without adding another usage total."""
-    from benchmark_execution.codex_timings import CodexInterval, CodexTimings, CodexTurn
-
+def test_export_keeps_benchmark_spans_separate_from_codex_details(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep benchmark summary spans while the pinned plugin owns session-level details."""
     first, _, second, _ = _connection(monkeypatch, (200, 202, 200, 202))
-    timings = CodexTimings(intervals=(
-        CodexInterval(kind="model", name="test-model", start_ms=_START // 1_000_000, duration_ms=100),
-        CodexInterval(kind="tool", name="mcp__semble__search", start_ms=_START // 1_000_000 + 100,
-                      duration_ms=65, input={"query": "total"}, output=["match"]),
-    ), turns=(CodexTurn(turn_id="turn", input="Fix the total", output="Fixed"),))
     for _ in range(2):
-        langfuse_export.export_result(_settings(), _result(), _ROOT, _START, timings=timings)
+        langfuse_export.export_result(_settings(), _result(), _ROOT, _START)
     payload = first.request.call_args.kwargs["body"]
     assert payload == second.request.call_args.kwargs["body"]
-    root, agent, model, tool = json.loads(payload)["resourceSpans"][0]["scopeSpans"][0]["spans"]
-    assert {span["traceId"] for span in (root, agent, model, tool)} == {_TRACE}
-    assert model["parentSpanId"] == tool["parentSpanId"] == agent["spanId"]
-    assert [model["name"], tool["name"]] == ["model: test-model", "mcp__semble__search"]
-    assert int(tool["endTimeUnixNano"]) - int(tool["startTimeUnixNano"]) == 65_000_000
-    assert json.loads(_attributes(root)["langfuse.observation.input"]["stringValue"]) == "Fix the total"
-    assert json.loads(_attributes(root)["langfuse.observation.output"]["stringValue"]) == "Fixed"
-    assert json.loads(_attributes(tool)["langfuse.observation.input"]["stringValue"]) == {"query": "total"}
-    assert json.loads(_attributes(tool)["langfuse.observation.output"]["stringValue"]) == ["match"]
-    assert "Fix the total" not in timings.model_dump_json() and "match" not in timings.model_dump_json()
+    root, agent = json.loads(payload)["resourceSpans"][0]["scopeSpans"][0]["spans"]
+    assert {span["traceId"] for span in (root, agent)} == {_TRACE}
+    assert agent["parentSpanId"] == root["spanId"]
+    assert "langfuse.observation.input" not in _attributes(root)
+    assert "langfuse.observation.output" not in _attributes(root)
     usage_field = "langfuse.observation.usage_details"
-    assert [span for span in (root, agent, model, tool) if usage_field in _attributes(span)] == [agent]
+    assert [span for span in (root, agent) if usage_field in _attributes(span)] == [agent]
 
 
 def test_save_comparison_joins_bundles_and_displays_gaps(tmp_path: Path) -> None:

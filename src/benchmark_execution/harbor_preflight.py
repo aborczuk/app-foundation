@@ -29,6 +29,7 @@ class PreflightCodex(Codex):
         settings = {
             "hooks": config.get("hooks", {}).get("PreToolUse", []),
             "semble": config.get("mcp_servers", {}).get("semble"),
+            "codegraph": config.get("mcp_servers", {}).get("codegraph"),
         }
         foundation_root = self.extra_env["BENCHMARK_FOUNDATION_ROOT"]
         guest = "/tmp/foundation-benchmark-preflight.py"

@@ -1,39 +1,17 @@
-"""Read timing intervals from retained rollouts using the pinned Langfuse parser."""
+"""Read timing intervals and token counts from retained Codex rollouts."""
 
-import os
-import subprocess
 from datetime import datetime
-from hashlib import sha256
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Literal
 
-from pydantic import BaseModel, Field, JsonValue, NonNegativeInt, ValidationError
+from pydantic import BaseModel, NonNegativeInt, ValidationError
 
+from benchmark_execution.codex_artifacts import find_codex_rollouts
 from benchmark_execution.codex_events import iter_event_objects
 
-_PINNED_BUNDLE = "48ba3ad550660ff3b9bdca075bf5f67f55e7263b573c40bfc38beddea248b57e"
-_HOOK_ENTRY = b"\nrunHook().catch("
-_TIMING_ENTRY = b"""
-const intervals = [];
-const capturedTurns = [];
-for (const path of process.argv.slice(2)) {
-    const { turns } = parseSession(await loadSession(path));
-    for (const turn of turns) {
-        capturedTurns.push({turn_id: turn.turnId, input: turn.userInput, output: turn.finalOutput});
-        for (const step of turn.steps) {
-            for (const call of step.toolCalls) {
-                intervals.push({kind: "tool", name: toolObservationName(call), start_ms: call.startTime,
-                    duration_ms: call.endTime >= call.startTime ? call.endTime - call.startTime : null,
-                    input: call.args, output: call.output});
-            }
-        }
-    }
-}
-process.stdout.write(JSON.stringify({intervals, turns: capturedTurns}));
-"""
 TIMING_FILE = "codex-timings.json"
-BUNDLE_ENV = "LANGFUSE_CODEX_BUNDLE"
+_TOOL_ITEM_TYPES = {"CustomToolCall", "McpToolCall"}
 
 
 class ResponseTokens(BaseModel):
@@ -45,23 +23,13 @@ class ResponseTokens(BaseModel):
 
 
 class CodexInterval(BaseModel):
-    """Represent one rollout interval, including a missing completion timestamp."""
+    """Represent one model or tool interval, including missing timestamps."""
 
     kind: Literal["model", "tool"]
     name: str
     start_ms: NonNegativeInt
     duration_ms: NonNegativeInt | None
     tokens: ResponseTokens | None = None
-    input: JsonValue = Field(default=None, exclude=True, repr=False)
-    output: JsonValue = Field(default=None, exclude=True, repr=False)
-
-
-class CodexTurn(BaseModel):
-    """Carry the native parser's prompt and response in memory for private export."""
-
-    turn_id: str
-    input: JsonValue = Field(default=None, repr=False)
-    output: JsonValue = Field(default=None, repr=False)
 
 
 class CodexTimings(BaseModel):
@@ -69,11 +37,22 @@ class CodexTimings(BaseModel):
 
     intervals: tuple[CodexInterval, ...] = ()
     gap: str | None = None
-    turns: tuple[CodexTurn, ...] = Field(default=(), exclude=True, repr=False)
+
+
+def _event_timestamp_ms(record: dict) -> int | None:
+    """Convert a timezone-aware rollout timestamp into milliseconds."""
+    timestamp = record.get("timestamp")
+    if not isinstance(timestamp, str):
+        return None
+    try:
+        parsed = datetime.fromisoformat(timestamp)
+        return round(parsed.timestamp() * 1000) if parsed.tzinfo is not None else None
+    except (ValueError, OverflowError):
+        return None
 
 
 def _response_intervals(rollout: Path) -> list[CodexInterval]:
-    """Measure the elapsed interval between the last known boundary and recorded usage."""
+    """Measure model response intervals from Codex usage and boundary events."""
     intervals = []
     start = None
     model = "Unknown model"
@@ -82,24 +61,16 @@ def _response_intervals(rollout: Path) -> list[CodexInterval]:
         kind, payload = record.get("type"), record.get("payload")
         if not isinstance(payload, dict) or kind not in {"turn_context", "event_msg", "token_usage_record"}:
             continue
-        timestamp = record.get("timestamp")
-        if not isinstance(timestamp, str):
-            continue
-        try:
-            parsed = datetime.fromisoformat(timestamp)
-            if parsed.tzinfo is None:
-                continue
-            end = round(parsed.timestamp() * 1000)
-        except (ValueError, OverflowError):
-            continue
+        end = _event_timestamp_ms(record)
         if kind == "turn_context":
-            start = end
+            if end is not None:
+                start = end
             model = str(payload.get("model") or "Unknown model")
         elif kind == "event_msg" and payload.get("type") == "item_completed":
             item = payload.get("item")
             completed = payload.get("completed_at_ms")
-            if (isinstance(item, dict) and item.get("type") in {"CustomToolCall", "McpToolCall"}
-                    and isinstance(completed, int)):
+            if (isinstance(item, dict) and item.get("type") in _TOOL_ITEM_TYPES
+                    and isinstance(completed, int) and not isinstance(completed, bool)):
                 start = max(start or completed, completed)
         elif kind == "token_usage_record":
             response = payload.get("response_id")
@@ -108,6 +79,8 @@ def _response_intervals(rollout: Path) -> list[CodexInterval]:
             try:
                 tokens = ResponseTokens.model_validate(payload.get("usage"))
             except ValidationError:
+                continue
+            if end is None:
                 continue
             if isinstance(response, str):
                 responses.add(response)
@@ -119,40 +92,49 @@ def _response_intervals(rollout: Path) -> list[CodexInterval]:
     return intervals
 
 
-def _tool_intervals(rollouts: list[Path]) -> CodexTimings:
-    """Run the pinned parser with no telemetry credentials and keep its observed tool intervals."""
-    plugin = Path(os.environ.get(BUNDLE_ENV) or
-                  "config/langfuse/.codex-marketplace/plugins/private-tracing/dist/index.mjs")
-    try:
-        bundle = plugin.read_bytes()
-    except OSError:
-        return CodexTimings(gap="The pinned Codex tracing plugin bundle is unavailable.")
-    source, entry, _ = bundle.partition(_HOOK_ENTRY)
-    if not entry or sha256(bundle).hexdigest() != _PINNED_BUNDLE:
-        return CodexTimings(gap="The Codex tracing plugin bundle does not match the pin.")
-    try:
-        with NamedTemporaryFile(suffix=".mjs") as script:
-            script.write(source + _TIMING_ENTRY)
-            script.flush()
-            process = subprocess.run(
-                ["node", script.name, *map(str, rollouts)], capture_output=True, timeout=2,
-                check=True, env={"PATH": os.environ.get("PATH", os.defpath)},
-            )
-        return CodexTimings.model_validate_json(process.stdout)
-    except (OSError, subprocess.SubprocessError, ValidationError):
-        return CodexTimings(gap="The pinned parser could not read the retained Codex rollouts.")
+def _tool_intervals(rollout: Path) -> list[CodexInterval]:
+    """Read completed tool-call intervals directly from one rollout."""
+    intervals = []
+    seen = set()
+    for record in iter_event_objects(rollout):
+        payload = record.get("payload")
+        if not isinstance(payload, dict) or payload.get("type") != "item_completed":
+            continue
+        item = payload.get("item")
+        if not isinstance(item, dict) or item.get("type") not in _TOOL_ITEM_TYPES:
+            continue
+        item_id = item.get("id")
+        if isinstance(item_id, str):
+            if item_id in seen:
+                continue
+            seen.add(item_id)
+        completed = payload.get("completed_at_ms")
+        if not isinstance(completed, int) or isinstance(completed, bool):
+            completed = _event_timestamp_ms(record)
+        if completed is None or completed < 0:
+            continue
+        started = payload.get("started_at_ms")
+        if not isinstance(started, int) or isinstance(started, bool) or started < 0 or started > completed:
+            started = completed
+            duration = None
+        else:
+            duration = completed - started
+        name = item.get("tool") or item.get("name") or item["type"]
+        intervals.append(CodexInterval(kind="tool", name=str(name), start_ms=started,
+                                       duration_ms=duration))
+    return intervals
 
 
 def collect_codex_timings(directory: Path) -> CodexTimings:
-    """Join independent response and tool evidence from the same retained Harbor rollouts."""
-    rollouts = sorted(directory.glob("harbor/trial/*/agent/sessions/**/rollout-*.jsonl"))
+    """Collect local timing evidence from retained Codex rollout event records."""
+    rollouts = find_codex_rollouts(directory)
     if not rollouts:
         return CodexTimings(gap="Harbor retained no Codex rollout files.")
-    tools = _tool_intervals(rollouts)
-    responses = [interval for rollout in rollouts for interval in _response_intervals(rollout)]
-    intervals = tuple(sorted((*tools.intervals, *responses), key=lambda interval: interval.start_ms))
-    gap = tools.gap or (None if intervals else "The retained rollouts had no timing intervals.")
-    return CodexTimings(intervals=intervals, gap=gap, turns=tools.turns)
+    intervals = [interval for rollout in rollouts
+                 for interval in (*_response_intervals(rollout), *_tool_intervals(rollout))]
+    intervals.sort(key=lambda interval: interval.start_ms)
+    return CodexTimings(intervals=tuple(intervals),
+                        gap=None if intervals else "The retained rollouts had no timing intervals.")
 
 
 def save_codex_timings(directory: Path, timings: CodexTimings) -> None:

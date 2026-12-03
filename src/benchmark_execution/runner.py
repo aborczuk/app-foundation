@@ -28,7 +28,8 @@ _EXPORT_TIMEOUT_SECONDS = 8.0
 _EXPORT_STATUS = re.compile(
     rb"accepted|configuration_(?:missing|invalid|conflict|not_private)|bundle_invalid|trace_identity_missing|"
     rb"trace_response_invalid|"
-    rb"(?:trace|scores)_(?:http_[1-5][0-9]{2}|request_failed|partial_rejection)"
+    rb"(?:trace|scores)_(?:http_[1-5][0-9]{2}|request_failed|partial_rejection)|"
+    rb"codex_plugin_(?:bundle_missing|bundle_mismatch|execution_failed|export_failed)"
 )
 AttemptState = Literal["finished", "failed", "timeout"]
 
@@ -73,7 +74,10 @@ def export_persisted_attempt(attempt: HarborAttempt, bundle: Path, model: str) -
 
 def _harbor_environment() -> dict[str, str]:
     """Keep exporter credentials in the benchmark controller and exporter process."""
-    return {name: value for name, value in os.environ.items() if name not in LANGFUSE_ENV_KEYS}
+    return {
+        name: value for name, value in os.environ.items()
+        if name not in LANGFUSE_ENV_KEYS and not name.startswith("LANGFUSE_CODEX_") and name != "TRACE_TO_LANGFUSE"
+    }
 
 
 async def _interrupt(process: asyncio.subprocess.Process) -> None:

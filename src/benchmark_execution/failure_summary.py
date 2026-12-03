@@ -117,8 +117,13 @@ def _hook_failures(artifact: Path) -> Iterator[tuple[str, str, int]]:
 
 def _setup_failures(artifact: Path) -> Iterator[tuple[str, str, int]]:
     """Report named setup failures even when Codex never started."""
-    checks = {"Semble cold cached MCP search", "target git diff redirect",
-              "target pytest redirect and collection", "preflight process"}
+    checks = {
+        "Semble cold cached MCP search",
+        "CodeGraph cold indexed MCP search",
+        "target git diff redirect",
+        "target pytest redirect and collection",
+        "preflight process",
+    }
     for line, event in iter_numbered_event_objects(artifact):
         check = event.get("check")
         if event.get("status") == "failed" and isinstance(check, str) and check in checks:

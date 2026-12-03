@@ -107,6 +107,51 @@ async def _semble(server: dict[str, Any], target: Path) -> None:
             raise RuntimeError("Semble rebuilt its index during the cold query")
 
 
+def _codegraph_status_text(response: Any) -> str:
+    """Return a healthy CodeGraph status response or explain why its index is missing."""
+    if response.isError:
+        detail = " ".join(getattr(content, "text", "") for content in response.content)
+        raise RuntimeError(f"CodeGraph status MCP call failed: {detail[:300]}")
+    text = "\n".join(getattr(content, "text", "") for content in response.content)
+    files = re.search(r"Files indexed:\*{0,2}\s*(\d+)", text)
+    nodes = re.search(r"Total nodes:\*{0,2}\s*(\d+)", text)
+    if files is None or nodes is None:
+        raise RuntimeError("CodeGraph status did not report indexed files and nodes")
+    if int(files.group(1)) == 0 or int(nodes.group(1)) == 0:
+        raise RuntimeError("CodeGraph index is empty; prepare the task image with codegraph init")
+    return text
+
+
+async def _codegraph(server: dict[str, Any], target: Path) -> None:
+    """Verify the prebuilt task checkout index through the configured MCP server."""
+    from mcp import ClientSession, StdioServerParameters
+    from mcp.client.stdio import stdio_client
+
+    inherited = {name: os.environ[name] for name in server.get("env_vars", []) if name in os.environ}
+    env = inherited | server.get("env", {})
+    params = StdioServerParameters(
+        command=server["command"], args=list(server.get("args", [])), env=env, cwd=target,
+    )
+    with TemporaryFile(mode="w+", encoding="utf-8") as stderr:
+        try:
+            async with stdio_client(params, errlog=stderr) as (reader, writer):
+                async with ClientSession(reader, writer) as client:
+                    await client.initialize()
+                    status = await client.call_tool("codegraph_status", {"projectPath": str(target)})
+                    _codegraph_status_text(status)
+                    probe = await client.call_tool("codegraph_search", {
+                        "query": "main", "limit": 1, "projectPath": str(target),
+                    })
+                    if probe.isError:
+                        raise RuntimeError("CodeGraph structural search MCP call failed")
+        except Exception as error:
+            stderr.seek(0)
+            excerpt = " | ".join(stderr.read().splitlines()[-4:])[:300]
+            if excerpt:
+                raise RuntimeError(f"CodeGraph MCP check failed: {error}; stderr: {excerpt}") from error
+            raise
+
+
 def _check(name: str, run: Callable[[], None]) -> None:
     """Emit one small status record without printing the underlying tool transcript."""
     try:
@@ -133,6 +178,8 @@ def main() -> None:
         return
     if server := settings["semble"]:
         _check("Semble cold cached MCP search", lambda: asyncio.run(asyncio.wait_for(_semble(server, target), 35)))
+    if server := settings.get("codegraph"):
+        _check("CodeGraph cold indexed MCP search", lambda: asyncio.run(asyncio.wait_for(_codegraph(server, target), 35)))
     hooks = [shlex.split(hook["command"]) for group in settings["hooks"] for hook in group["hooks"]]
     dispatch = next((hook for hook in hooks if hook[-1].endswith("/hook_pretool_dispatch.py")), None)
     diff = next((hook for hook in hooks if hook[-1].endswith("/hook_enforce_git_diff_guard.py")), dispatch)
