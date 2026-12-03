@@ -32,8 +32,8 @@ components:
 
 profiles:
   - <<: &common
-      model: openai/gpt-6.2-sol
-      reasoning_effort: medium
+      model: openai/gpt-6-luna
+      reasoning_effort: high
       timeout_seconds: 1200
       max_concurrency: 2
     configuration_id: baseline
