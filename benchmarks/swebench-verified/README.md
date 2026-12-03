@@ -17,10 +17,23 @@ task bundles: <https://hub.harborframework.com/orgs/swe-bench/datasets/swe-bench
 
 The task bundles include the complete public task data: instructions, pinned
 environment definition, and verifier. Foundation paired runs also require a
-locally built image containing the pinned Codex/Foundation runtime and warmed
-Semble and CodeGraph indexes for that task's `/testbed` checkout. The image is
-not stored in Git. Each bundle pins its expected local image tag in
-`task.toml`; build that image locally before running that tier.
+locally built image containing the pinned Codex/Foundation runtime, warmed
+Semble and CodeGraph indexes for that task's `/testbed` checkout, and pytest
+8.4.2 in the task's Python interpreter for Foundation's guarded test workflow.
+Baseline and Foundation use the same image. Images are not stored in Git. Each
+bundle pins its expected local image tag in `task.toml`; build that image locally
+before running that tier.
+
+After building the indexed image described in `../../docs/benchmark-execution.md`,
+add the pinned pytest layer. For example:
+
+```sh
+docker build --platform linux/amd64 --file config/benchmark-pytest.Dockerfile \
+  --build-arg TASK_IMAGE=swebench-easy-indexed:harbor-r2 \
+  --tag swebench-easy-indexed-pytest:harbor-r2 config
+```
+
+Use the matching `medium` or `hard` image name for those task bundles.
 
 After building the image layers described in `../../docs/benchmark-execution.md`, run
 the paired benchmark for a tier with:
