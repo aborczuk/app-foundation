@@ -69,7 +69,7 @@ def test_agents_codebase_tool_guidance_assigns_discovery_roles() -> None:
     """Keep semantic, structural, language, and bounded-read responsibilities clear."""
     instructions = Path("AGENTS.md").read_text(encoding="utf-8")
 
-    assert "Semble (`semble`) owns semantic search and related-code discovery." in instructions
-    assert "CodeGraph (`codegraph`) owns structural discovery and its SQLite index." in instructions
+    assert "**Semble** (`semble`) owns semantic search and related-code discovery." in instructions
+    assert "**CodeGraph** (`codegraph`) owns structural discovery and its SQLite index." in instructions
     assert "codebase-lsp runs `uv run python -m mcp_codebase`" in instructions
     assert "`scripts/read_code.py window`" in instructions
