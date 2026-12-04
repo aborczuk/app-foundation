@@ -100,5 +100,5 @@ def test_agents_edit_instructions_require_verification_and_small_changes() -> No
     assert "Minimum code that solves the problem. Nothing speculative." in agents_text
     assert "Define success criteria. Loop until verified." in agents_text
     assert "Write a test that reproduces it, then make it pass" in agents_text
-    assert "targeted tests for the touched behavior using the task repository's configured test runner" in agents_text
+    assert "targeted tests for the touched behavior via scripts/pytest_guard.py" in agents_text
     assert "commit the coherent edit unit and push when syncing the branch" in agents_text
