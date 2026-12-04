@@ -65,11 +65,10 @@ def test_codex_config_makes_semble_discovery_automatic() -> None:
     assert semble_tools["find_related"]["approval_mode"] == "approve"
 
 
-def test_agents_codebase_tool_guidance_assigns_discovery_roles() -> None:
-    """Keep semantic, structural, language, and bounded-read responsibilities clear."""
+def test_agents_codebase_reading_guidance_uses_bounded_reads() -> None:
+    """Keep the repository reading guidance focused on bounded source reads."""
     instructions = Path("AGENTS.md").read_text(encoding="utf-8")
 
-    assert "**Semble** (`semble`) owns semantic search and related-code discovery." in instructions
-    assert "**CodeGraph** (`codegraph`) owns structural discovery and its SQLite index." in instructions
-    assert "codebase-lsp runs `uv run python -m mcp_codebase`" in instructions
-    assert "`scripts/read_code.py window`" in instructions
+    assert "If you know the file or symbol, read it directly." in instructions
+    assert "one focused repository search" in instructions
+    assert "scripts/read_code.py window" in instructions
