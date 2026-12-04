@@ -11,7 +11,7 @@ from benchmark_execution.codex_artifacts import find_codex_rollouts
 from benchmark_execution.codex_events import iter_event_objects
 
 TIMING_FILE = "codex-timings.json"
-_TOOL_ITEM_TYPES = {"CustomToolCall", "McpToolCall"}
+_TOOL_ITEM_TYPES = {"CommandExecution", "CustomToolCall", "McpToolCall"}
 
 
 class ResponseTokens(BaseModel):
@@ -119,7 +119,9 @@ def _tool_intervals(rollout: Path) -> list[CodexInterval]:
             duration = None
         else:
             duration = completed - started
-        name = item.get("tool") or item.get("name") or item["type"]
+        name = item.get("tool") or item.get("name")
+        if not name:
+            name = "Shell" if item["type"] == "CommandExecution" else item["type"]
         intervals.append(CodexInterval(kind="tool", name=str(name), start_ms=started,
                                        duration_ms=duration))
     return intervals
