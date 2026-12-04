@@ -1,5 +1,6 @@
 """Read timing intervals and token counts from retained Codex rollouts."""
 
+import json
 from datetime import datetime
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -11,7 +12,7 @@ from benchmark_execution.codex_artifacts import find_codex_rollouts
 from benchmark_execution.codex_events import iter_event_objects
 
 TIMING_FILE = "codex-timings.json"
-_TOOL_ITEM_TYPES = {"CustomToolCall", "McpToolCall"}
+_TOOL_ITEM_TYPES = {"CommandExecution", "CustomToolCall", "McpToolCall"}
 
 
 class ResponseTokens(BaseModel):
@@ -30,6 +31,8 @@ class CodexInterval(BaseModel):
     start_ms: NonNegativeInt
     duration_ms: NonNegativeInt | None
     tokens: ResponseTokens | None = None
+    input: str | None = None
+    output: str | None = None
 
 
 class CodexTimings(BaseModel):
@@ -49,6 +52,13 @@ def _event_timestamp_ms(record: dict) -> int | None:
         return round(parsed.timestamp() * 1000) if parsed.tzinfo is not None else None
     except (ValueError, OverflowError):
         return None
+
+
+def _payload_text(value: object) -> str | None:
+    """Preserve a recorded tool payload as readable text for the comparison report."""
+    if value is None:
+        return None
+    return value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, sort_keys=True)
 
 
 def _response_intervals(rollout: Path) -> list[CodexInterval]:
@@ -92,6 +102,40 @@ def _response_intervals(rollout: Path) -> list[CodexInterval]:
     return intervals
 
 
+def _outer_tool_intervals(rollout: Path) -> list[CodexInterval]:
+    """Pair model-visible Codex tool calls with their recorded outputs."""
+    calls = {}
+    outputs = {}
+    for record in iter_event_objects(rollout):
+        if record.get("type") != "response_item":
+            continue
+        payload = record.get("payload")
+        if not isinstance(payload, dict):
+            continue
+        call_id = payload.get("call_id")
+        if not isinstance(call_id, str):
+            continue
+        if payload.get("type") == "custom_tool_call":
+            calls[call_id] = (record, payload)
+        elif payload.get("type") == "custom_tool_call_output":
+            outputs[call_id] = (record, payload)
+
+    intervals = []
+    for call_id, (start_record, call) in calls.items():
+        start = _event_timestamp_ms(start_record)
+        if start is None or start < 0:
+            continue
+        output_record, output = outputs.get(call_id, (None, {}))
+        end = _event_timestamp_ms(output_record) if output_record else None
+        duration = end - start if end is not None and end >= start else None
+        intervals.append(CodexInterval(
+            kind="tool", name=str(call.get("name") or "Custom tool"), start_ms=start,
+            duration_ms=duration, input=_payload_text(call.get("input")),
+            output=_payload_text(output.get("output")),
+        ))
+    return intervals
+
+
 def _tool_intervals(rollout: Path) -> list[CodexInterval]:
     """Read completed tool-call intervals directly from one rollout."""
     intervals = []
@@ -119,9 +163,18 @@ def _tool_intervals(rollout: Path) -> list[CodexInterval]:
             duration = None
         else:
             duration = completed - started
-        name = item.get("tool") or item.get("name") or item["type"]
+        item_type = item["type"]
+        name = item.get("tool") or item.get("name")
+        if not name:
+            name = "Shell" if item_type == "CommandExecution" else item_type
+        if item_type == "CommandExecution":
+            call_input = _payload_text({key: item[key] for key in ("command", "cwd", "parsed_cmd") if key in item})
+            call_output = _payload_text({key: item[key] for key in ("aggregated_output", "exit_code", "status") if key in item})
+        else:
+            call_input = _payload_text({key: item[key] for key in ("server", "tool", "arguments", "input") if key in item})
+            call_output = _payload_text({key: item[key] for key in ("result", "output", "status") if key in item})
         intervals.append(CodexInterval(kind="tool", name=str(name), start_ms=started,
-                                       duration_ms=duration))
+                                       duration_ms=duration, input=call_input, output=call_output))
     return intervals
 
 
@@ -131,7 +184,8 @@ def collect_codex_timings(directory: Path) -> CodexTimings:
     if not rollouts:
         return CodexTimings(gap="Harbor retained no Codex rollout files.")
     intervals = [interval for rollout in rollouts
-                 for interval in (*_response_intervals(rollout), *_tool_intervals(rollout))]
+                 for interval in (*_response_intervals(rollout), *_outer_tool_intervals(rollout),
+                                  *_tool_intervals(rollout))]
     intervals.sort(key=lambda interval: interval.start_ms)
     return CodexTimings(intervals=tuple(intervals),
                         gap=None if intervals else "The retained rollouts had no timing intervals.")
