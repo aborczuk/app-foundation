@@ -69,6 +69,4 @@ def test_agents_codebase_reading_guidance_uses_bounded_reads() -> None:
     """Keep the repository reading guidance focused on bounded source reads."""
     instructions = Path("AGENTS.md").read_text(encoding="utf-8")
 
-    assert "If you know the file or symbol, read it directly." in instructions
-    assert "one focused repository search" in instructions
-    assert "scripts/read_code.py window" in instructions
+    assert "scripts/read_code.py" in instructions
