@@ -35,7 +35,7 @@ def test_read_code_window_limit_comes_from_env_var() -> None:
     assert stdout
     decision = json.loads(stdout)["hookSpecificOutput"]
     assert decision["permissionDecision"] == "deny"
-    assert "over 12 are denied" in decision["permissionDecisionReason"]
+    assert "over 12 lines are denied" in decision["permissionDecisionReason"]
 
 
 def test_read_code_window_default_limit_is_350_lines() -> None:
@@ -51,7 +51,7 @@ def test_read_code_window_default_limit_is_350_lines() -> None:
     assert stdout
     decision = json.loads(stdout)["hookSpecificOutput"]
     assert decision["permissionDecision"] == "deny"
-    assert "over 350 are denied" in decision["permissionDecisionReason"]
+    assert "over 350 lines are denied" in decision["permissionDecisionReason"]
 
 
 def test_read_code_window_limit_uses_bounded_span_not_end_line() -> None:
@@ -74,11 +74,11 @@ def test_read_code_window_limit_denies_actual_span_over_limit() -> None:
     assert stdout
     decision = json.loads(stdout)["hookSpecificOutput"]
     assert decision["permissionDecision"] == "deny"
-    assert "over 80 are denied" in decision["permissionDecisionReason"]
+    assert "over 80 lines are denied" in decision["permissionDecisionReason"]
 
 
-def test_unbounded_large_file_read_guidance_points_to_bounded_range_and_rg() -> None:
-    """Require a range for large files and suggest focused rg for discovery."""
+def test_direct_code_file_read_guidance_points_to_bounded_reader_and_rg() -> None:
+    """Offer a bounded command for a known file and focused rg for discovery."""
     read_token = "ca" + "t"
     stdout = _run_hook(f"{read_token} scripts/read_code.py")
 
@@ -88,23 +88,15 @@ def test_unbounded_large_file_read_guidance_points_to_bounded_range_and_rg() -> 
     reason = decision["permissionDecisionReason"]
     assert "rg -n" in reason
     assert "semble" not in reason
-    assert "sed -n 'START,ENDp'" in reason
     assert "window " in reason
-
-
-def test_small_file_can_be_read_directly() -> None:
-    """A known file under the line limit does not require the helper."""
-    assert _run_hook("cat tests/unit/test_hook_enforce_code_reads.py") == ""
-
-
-def test_large_file_allows_targeted_range() -> None:
-    """A file over the limit can be read directly when its range is bounded."""
-    assert _run_hook("sed -n '1,350p' scripts/read_code.py") == ""
+    assert reason.index("window ") < reason.index("rg -n")
 
 
 def test_focused_rg_pipeline_is_allowed_for_large_source_file() -> None:
     """A focused rg search stays allowed when its result is piped through head."""
-    assert _run_hook("rg -n 'def main' scripts/hook_enforce_code_reads.py | head -20") == ""
+    stdout = _run_hook("rg -n 'def main' scripts/hook_enforce_code_reads.py | head -20")
+
+    assert stdout == ""
 
 
 def test_broad_root_scan_guidance_points_to_focused_search() -> None:

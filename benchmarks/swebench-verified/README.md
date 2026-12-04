@@ -38,13 +38,17 @@ Use the matching `medium` or `hard` image name for those task bundles.
 After building the image layers described in `../../docs/benchmark-execution.md`, run
 the paired benchmark for a tier with:
 
+Pass the existing local Langfuse env file. The runner derives the project page
+from its configured project ID and verifies/builds the pinned Codex tracing
+bundle during preflight, before starting the benchmark trials.
+
 ```sh
 uv run --no-sync benchmark-pair-run \
   --config config/benchmark_profiles.example.yaml \
   --task benchmarks/swebench-verified/easy \
   --output-dir ./benchmark-runs \
   --run-id swebench-easy \
-  --project-url http://127.0.0.1:3000
+  --env-file /path/to/app-foundation/config/langfuse/.env.local
 ```
 
 Change `easy` to `medium` or `hard` after building and pinning that tier's

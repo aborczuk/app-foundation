@@ -126,8 +126,10 @@ def _load_guard_main(script_name: str) -> Callable[[], int] | None:
     return cast(Callable[[], int], main) if callable(main) else None
 
 
-def _guard_scripts_for_payload(command: str) -> tuple[str, ...]:
+def _guard_scripts_for_payload(command: str, payload: dict[str, Any]) -> tuple[str, ...]:
     """Return delegated guard scripts that apply to the normalized payload."""
+    if str(payload.get("tool_name", "")).strip() == "Read":
+        return ("hook_enforce_code_reads.py",)
     if command:
         return GUARD_SCRIPTS
     return tuple(script for script in GUARD_SCRIPTS if script not in COMMAND_ONLY_GUARD_SCRIPTS)
@@ -164,6 +166,8 @@ def _extract_edit_sync_args(command: str) -> dict[str, str]:
 def _payload_looks_like_edit(payload: dict[str, Any]) -> bool:
     """Return true when the tool payload looks like a direct edit/write request."""
     tool_name = str(payload.get("tool_name", "")).strip()
+    if tool_name == "Read":
+        return False
     if tool_name in {"Edit", "Write", "MultiEdit", "apply_patch"}:
         return True
     tool_input = payload.get("tool_input")
@@ -235,8 +239,9 @@ def main() -> int:
     payload, command = _normalize_tool_input_command(payload)
 
 
+    is_native_read = str(payload.get("tool_name", "")).strip() == "Read"
     edit_payload = _payload_looks_like_edit(payload)
-    if not command and not edit_payload:
+    if not command and not edit_payload and not is_native_read:
         return 0
 
     deny_reason = _worktree_guard(command)
@@ -259,7 +264,7 @@ def main() -> int:
     payload_text = json.dumps(_redact_verbose_tool_input(payload))
 
     # Load the remaining checks lazily so a cheap early deny does not pay for every import.
-    for script_name in _guard_scripts_for_payload(command):
+    for script_name in _guard_scripts_for_payload(command, payload):
         guard_main = _load_guard_main(script_name)
         if guard_main is None:
             continue

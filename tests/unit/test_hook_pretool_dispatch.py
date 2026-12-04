@@ -132,7 +132,7 @@ def test_allows_focused_rg_search() -> None:
 
 
 def test_external_workspace_allows_focused_search_and_small_file_read(tmp_path: Path) -> None:
-    """Allow focused search and a small direct read in a task checkout."""
+    """Allow a focused search and a small direct read in a task checkout."""
     task = tmp_path / "task checkout"
     task.mkdir()
     source = task / "prices.py"

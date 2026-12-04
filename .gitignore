@@ -267,6 +267,7 @@ __marimo__/
 logs/
 dump.rdb
 .tmp-vector-test/
+benchmark-runs/
 
 *.pyc
 .venv/

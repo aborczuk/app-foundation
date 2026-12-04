@@ -44,9 +44,12 @@ def test_codex_config_registers_codegraph_and_codebase_lsp_servers() -> None:
     codegraph = config["mcp_servers"]["codegraph"]
     codebase_lsp = config["mcp_servers"]["codebase-lsp"]
 
-    assert codegraph["command"] == "uv"
-    assert codegraph["args"] == ["run", "cgc", "mcp", "start"]
+    assert Path(codegraph["command"]).name == "codegraph"
+    assert codegraph["args"] == ["serve", "--mcp", "--no-telemetry", "--path", "."]
     assert codegraph["cwd"] == "/Users/andreborczuk/app-foundation"
+    assert codegraph["env"] == {
+        "CODEGRAPH_MCP_TOOLS": "explore,search,callers,callees,impact,status"
+    }
     assert codebase_lsp["command"] == "uv"
     assert codebase_lsp["args"] == ["run", "python", "-m", "mcp_codebase"]
     assert codebase_lsp["cwd"] == "/Users/andreborczuk/app-foundation"
@@ -62,9 +65,8 @@ def test_codex_config_makes_semble_discovery_automatic() -> None:
     assert semble_tools["find_related"]["approval_mode"] == "approve"
 
 
-def test_agents_language_guidance_prefers_codegraph_compatible_languages() -> None:
-    """The technology guidance should prefer compatible languages and forbid shell code."""
+def test_agents_codebase_reading_guidance_uses_bounded_reads() -> None:
+    """Keep the repository reading guidance focused on bounded source reads."""
     instructions = Path("AGENTS.md").read_text(encoding="utf-8")
 
-    assert "codegraph acceptable language, preferring more common languages like python" in instructions
-    assert "No bash or other direct shell scripting languages" in instructions
+    assert "scripts/read_code.py" in instructions

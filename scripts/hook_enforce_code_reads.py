@@ -156,7 +156,7 @@ def _is_repo_code_doc_file(path_text: str) -> bool:
 
 
 def _count_lines(path: Path) -> int:
-    """Count lines without loading a complete source file into memory."""
+    """Count text lines without loading the complete file into memory."""
     line_count = 0
     last_byte = b""
     with path.open("rb") as source:
@@ -164,6 +164,42 @@ def _count_lines(path: Path) -> int:
             line_count += chunk.count(b"\n")
             last_byte = chunk[-1:]
     return line_count + int(bool(last_byte and last_byte != b"\n"))
+
+
+def _native_read_denial(payload: dict[str, object]) -> str | None:
+    """Deny native Read requests that would return more than the configured window."""
+    tool_input = payload.get("tool_input")
+    if not isinstance(tool_input, dict):
+        return None
+    path_text = tool_input.get("file_path") or tool_input.get("path")
+    if not isinstance(path_text, str):
+        return None
+
+    workdir = Path(str(tool_input.get("workdir") or payload.get("cwd") or Path.cwd()))
+    target = Path(path_text)
+    if not target.is_absolute():
+        target = workdir / target
+    if not _is_repo_code_doc_file(str(target)):
+        return None
+
+    try:
+        total_lines = _count_lines(target)
+        offset = int(tool_input.get("offset", 1) or 1)
+        start_line = max(1, offset)
+        requested_limit = tool_input.get("limit")
+        selected_lines = max(0, total_lines - start_line + 1)
+        if requested_limit is not None:
+            selected_lines = min(selected_lines, max(0, int(requested_limit)))
+    except (OSError, TypeError, ValueError):
+        return None
+
+    if selected_lines <= MAX_HELPER_LINES:
+        return None
+    return (
+        f"Native Read requests over {MAX_HELPER_LINES} lines are denied. "
+        "Retry with an explicit offset and limit that selects at most "
+        f"{MAX_HELPER_LINES} lines."
+    )
 
 
 def _extract_read_code_policy(command: str) -> tuple[str, str, int, bool] | None:
@@ -285,7 +321,16 @@ def main() -> int:
     except Exception:
         return 0
 
+    tool_name = str(payload.get("tool_name", "")).strip()
+    if tool_name == "Read":
+        reason = _native_read_denial(payload)
+        if reason is not None:
+            _emit_deny(reason)
+        return 0
+
     tool_input = payload.get("tool_input", {})
+    if not isinstance(tool_input, dict):
+        return 0
     command = tool_input.get("command", "").strip()
     if not command:
         return 0
@@ -322,8 +367,8 @@ def main() -> int:
         if _is_repo_code_doc_file(target_path):
             if requested_lines > MAX_HELPER_LINES:
                 _emit_deny(
-                    f"read-code helper line windows over {MAX_HELPER_LINES} are denied. "
-                    "Use a smaller bounded window."
+                    f"read-code helper windows over {MAX_HELPER_LINES} lines are denied. "
+                    f"Use a targeted window of {MAX_HELPER_LINES} lines or fewer."
                 )
                 return 0
             if allow_fallback:
