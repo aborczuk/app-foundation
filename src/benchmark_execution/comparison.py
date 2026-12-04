@@ -64,14 +64,6 @@ def _summary(result: BenchmarkResult) -> dict[str, str]:
     return values
 
 
-def _payload_details(value: str | None, label: str) -> str:
-    """Render full tool content in a closed, expandable cell."""
-    if value is None:
-        return "—"
-    return (f"<details><summary>{label}</summary><pre style='white-space:pre-wrap;max-width:48rem'>"
-            f"{escape(value)}</pre></details>")
-
-
 def _timeline(profile: str, evidence: CodexTimings) -> str:
     """Display timestamped model and tool observations and tell the reader about coverage gaps."""
     rows = []

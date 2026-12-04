@@ -81,7 +81,7 @@ def test_collects_outer_and_nested_tool_inputs_and_outputs(tmp_path: Path) -> No
             "type": "response_item",
             "timestamp": "2026-12-02T12:00:01+00:00",
             "payload": {"type": "custom_tool_call", "call_id": "call-1", "name": "exec",
-                        "input": "read the source"},
+                        "input": "read <script>the source</script>"},
         },
         {
             "type": "event_msg",
@@ -95,7 +95,7 @@ def test_collects_outer_and_nested_tool_inputs_and_outputs(tmp_path: Path) -> No
             "type": "response_item",
             "timestamp": "2026-12-02T12:00:04+00:00",
             "payload": {"type": "custom_tool_call_output", "call_id": "call-1",
-                        "output": "source line"},
+                        "output": "source <script>line</script>"},
         },
     ]), encoding="utf-8")
 
@@ -103,7 +103,10 @@ def test_collects_outer_and_nested_tool_inputs_and_outputs(tmp_path: Path) -> No
     outer = next(item for item in timings.intervals if item.name == "exec")
     nested = next(item for item in timings.intervals if item.input and "sed -n" in item.input)
 
-    assert (outer.input, outer.output) == ("read the source", "source line")
+    assert (outer.input, outer.output) == (
+        "read <script>the source</script>",
+        "source <script>line</script>",
+    )
     assert nested.input is not None and "sed -n" in nested.input and "/app" in nested.input
     assert nested.output is not None
     nested_output = json.loads(nested.output)
@@ -112,4 +115,6 @@ def test_collects_outer_and_nested_tool_inputs_and_outputs(tmp_path: Path) -> No
     report = _timeline("foundation", CodexTimings(intervals=(outer, nested)))
     assert "<summary>View input</summary>" in report
     assert "<summary>View output</summary>" in report
-    assert "read the source" in report and "source line" in report
+    assert "read &lt;script&gt;the source&lt;/script&gt;" in report
+    assert "source &lt;script&gt;line&lt;/script&gt;" in report
+    assert "<script>" not in report
