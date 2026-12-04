@@ -64,6 +64,14 @@ def _summary(result: BenchmarkResult) -> dict[str, str]:
     return values
 
 
+def _payload_details(value: str | None, label: str) -> str:
+    """Render full tool content in a closed, expandable cell."""
+    if value is None:
+        return "—"
+    return (f"<details><summary>{label}</summary><pre style='white-space:pre-wrap;max-width:48rem'>"
+            f"{escape(value)}</pre></details>")
+
+
 def _timeline(profile: str, evidence: CodexTimings) -> str:
     """Display timestamped model and tool observations and tell the reader about coverage gaps."""
     rows = []
@@ -75,7 +83,11 @@ def _timeline(profile: str, evidence: CodexTimings) -> str:
                    _value(tokens.input_tokens) if tokens else "—", _value(tokens.cached_input_tokens) if tokens else "—",
                    _value(tokens.output_tokens) if tokens else "—"]
         cells = "".join(f'<td class="number">{value}</td>' for value in numbers)
-        label = f"Model · {item.name}" if item.kind == "model" else f"Tool · {item.name}"
+        indent = "↳ " if item.parent_id else ""
+        if item.kind == "model":
+            label = f"Model · {item.name}"
+        else:
+            label = f"{indent}{'Outer tool' if item.layer == 'outer' else 'Nested tool'} · {item.name}"
         payload_cells = (f"<td>{_payload_details(item.input, 'View input')}</td>"
                          f"<td>{_payload_details(item.output, 'View output')}</td>")
         rows.append(f"<tr><th scope='row'>{escape(label)}</th>{cells}{payload_cells}</tr>")
@@ -160,9 +172,11 @@ def format_terminal_summary(output_dir: Path, run_id: str, task_id: str, control
         failures = collect_failures(directory)
         summary = _summary(result)
         model_calls = sum(item.kind == "model" for item in timings.intervals)
-        tool_calls = sum(item.kind == "tool" for item in timings.intervals)
+        outer_tool_calls = sum(item.kind == "tool" and item.layer == "outer" for item in timings.intervals)
+        nested_tool_calls = sum(item.kind == "tool" and item.layer == "nested" for item in timings.intervals)
         summary["Model requests"] = _format_number(model_calls)
-        summary["Tool calls"] = _format_number(tool_calls)
+        summary["Outer tool calls"] = _format_number(outer_tool_calls)
+        summary["Nested tool calls"] = _format_number(nested_tool_calls)
         summary["Tool failures"] = _format_number(sum(group.count for group in failures))
         input_tokens = result.usage_totals.input_tokens
         cached_tokens = result.usage_totals.cached_input_tokens
