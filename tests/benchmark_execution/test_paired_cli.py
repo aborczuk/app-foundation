@@ -1,5 +1,6 @@
 """Tests for reproducible paired profile orchestration."""
 
+import os
 from argparse import Namespace
 from pathlib import Path
 from types import SimpleNamespace
@@ -19,6 +20,7 @@ def _args(tmp_path: Path, task: Path) -> Namespace:
         run_id="luna-high",
         wall_timeout=900,
         project_url="http://127.0.0.1:3000/project/local",
+        env_file=None,
     )
 
 
@@ -37,6 +39,46 @@ def _configure_export(monkeypatch, base_url: str = "http://127.0.0.1:3000") -> N
     monkeypatch.setenv("LANGFUSE_PRIVATE_BASE_URL", base_url)
     monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", "pk-test")
     monkeypatch.setenv("LANGFUSE_SECRET_KEY", "sk-test")
+
+
+def test_env_file_loads_only_langfuse_settings_and_preserves_process_values(tmp_path, monkeypatch):
+    """Map local Compose credentials without importing unrelated secrets."""
+    for key in (
+        "LANGFUSE_BASE_URL", "LANGFUSE_HOST", "LANGFUSE_PRIVATE_BASE_URL",
+        "LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY", "POSTGRES_PASSWORD",
+    ):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("LANGFUSE_SECRET_KEY", "process-secret")
+    env_file = tmp_path / ".env.local"
+    env_file.write_text(
+        "# local service configuration\n"
+        "POSTGRES_PASSWORD=database-secret\n"
+        "LANGFUSE_INIT_PROJECT_PUBLIC_KEY='file-public' # local project\n"
+        "LANGFUSE_INIT_PROJECT_SECRET_KEY=file-secret\n",
+        encoding="utf-8",
+    )
+
+    paired_cli._load_langfuse_env_file(env_file, "http://127.0.0.1:3000/project/local")
+
+    assert os.environ["LANGFUSE_BASE_URL"] == "http://127.0.0.1:3000"
+    assert os.environ["LANGFUSE_PRIVATE_BASE_URL"] == "http://127.0.0.1:3000"
+    assert os.environ["LANGFUSE_PUBLIC_KEY"] == "file-public"
+    assert os.environ["LANGFUSE_SECRET_KEY"] == "process-secret"
+    assert "POSTGRES_PASSWORD" not in os.environ
+
+
+def test_parser_accepts_explicit_env_file(tmp_path):
+    """Expose env-file loading on the paired benchmark command."""
+    env_file = tmp_path / ".env.local"
+
+    args = paired_cli._parser().parse_args(
+        [
+            "--config", "profiles.yaml", "--task", "task", "--output-dir", "runs",
+            "--project-url", "http://127.0.0.1:3000/project/local", "--env-file", str(env_file),
+        ]
+    )
+
+    assert args.env_file == env_file
 
 
 def test_run_pair_uses_same_inputs_exports_and_saves_report_and_manifest(tmp_path, monkeypatch):
