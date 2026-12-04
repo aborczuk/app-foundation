@@ -137,10 +137,10 @@ def _tool_intervals(rollout: Path) -> list[CodexInterval]:
             duration = None
         else:
             duration = completed - started
+        item_type = item["type"]
         name = item.get("tool") or item.get("name")
         if not name:
-            name = "Shell" if item["type"] == "CommandExecution" else item["type"]
-        item_type = item["type"]
+            name = "Shell" if item_type == "CommandExecution" else item_type
         if item_type == "CommandExecution":
             call_input = _payload_text({key: item[key] for key in ("command", "cwd", "parsed_cmd") if key in item})
             call_output = _payload_text({key: item[key] for key in ("aggregated_output", "exit_code", "status") if key in item})

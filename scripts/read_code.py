@@ -18,7 +18,7 @@ except ModuleNotFoundError:  # pragma: no cover - direct script execution
     import read_code_native
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-READ_CODE_MAX_LINES = 80
+READ_CODE_MAX_LINES = 350
 SEMBLE_DEFAULT_TOP_K = 5
 SEMBLE_DEFAULT_SNIPPET_LINES = 10
 _MARKDOWN_SUFFIXES = frozenset({".md", ".markdown", ".mdx"})

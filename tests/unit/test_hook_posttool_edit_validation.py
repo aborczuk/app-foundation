@@ -103,9 +103,9 @@ def test_repo_local_codex_hooks_register_pretool_guard_entrypoints() -> None:
 
     assert set(hooks) == {"PreToolUse"}
     entries = {entry["matcher"]: entry for entry in hooks["PreToolUse"]}
-    assert set(entries) == {"Bash", "Edit|Write|MultiEdit|apply_patch"}
+    assert set(entries) == {"Bash", "Edit|Write|MultiEdit|apply_patch", "Read"}
     assert all(
-        hook["command"].endswith("/scripts/hook_pretool_dispatch.py")
+        hook["command"] == "python3 scripts/hook_pretool_dispatch.py"
         for entry in entries.values()
         for hook in entry["hooks"]
     )

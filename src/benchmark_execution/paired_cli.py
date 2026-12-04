@@ -4,16 +4,18 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import tomllib
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 from uuid import uuid4
 
 from pydantic import TypeAdapter
 
 from benchmark_execution import cli
+from benchmark_execution.codex_plugin_export import CodexPluginExportError, ensure_codex_plugin_bundle
 from benchmark_execution.comparison import save_comparison, validate_project_url
 from benchmark_execution.config import load_profiles
 from benchmark_execution.langfuse_export import LangfuseExportError, LangfuseSettings
@@ -32,8 +34,90 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--variant", default="foundation", help="Variant profile; defaults to foundation")
     parser.add_argument("--run-id", default=None, help="Run identifier (generated if omitted)")
     parser.add_argument("--wall-timeout", type=float, default=3600, help="Per-task wall-clock limit in seconds")
-    parser.add_argument("--project-url", required=True, help="Private loopback Langfuse project URL")
+    parser.add_argument("--project-url", help="Langfuse project URL or service URL; inferred from env when omitted")
+    parser.add_argument("--env-file", type=Path, help="Load Langfuse settings from a local env file")
     return parser
+
+
+_ENV_FILE_KEYS = {
+    "LANGFUSE_BASE_URL", "LANGFUSE_HOST", "LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY",
+    "LANGFUSE_PRIVATE_BASE_URL", "LANGFUSE_PROJECT_URL", "LANGFUSE_INIT_PROJECT_ID",
+    "LANGFUSE_INIT_PROJECT_PUBLIC_KEY", "LANGFUSE_INIT_PROJECT_SECRET_KEY", "LANGFUSE_CODEX_BUNDLE",
+}
+
+
+def _load_langfuse_env_file(path: Path, project_url: str | None = None) -> None:
+    """Load supported Langfuse settings without overriding the process environment."""
+    aliases = {
+        "LANGFUSE_INIT_PROJECT_PUBLIC_KEY": "LANGFUSE_PUBLIC_KEY",
+        "LANGFUSE_INIT_PROJECT_SECRET_KEY": "LANGFUSE_SECRET_KEY",
+    }
+    parsed: dict[str, str] = {}
+    for line_number, raw_line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[7:].lstrip()
+        key, separator, value = line.partition("=")
+        key = key.strip()
+        if not separator or not re.fullmatch(r"[A-Z][A-Z0-9_]*", key):
+            raise ValueError(f"Invalid Langfuse env file entry at line {line_number}")
+        if key not in _ENV_FILE_KEYS:
+            continue
+        if not separator:
+            raise ValueError(f"Invalid Langfuse env-file entry at line {line_number}")
+        value = value.strip()
+        if value[:1] in {"'", '"'}:
+            closing_quote = value.find(value[0], 1)
+            suffix = value[closing_quote + 1:].strip() if closing_quote >= 0 else ""
+            if closing_quote < 0 or (suffix and not suffix.startswith("#")):
+                raise ValueError(f"Invalid quoted Langfuse env-file value at line {line_number}")
+            value = value[1:closing_quote]
+        elif " #" in value:
+            value = value.split(" #", 1)[0].rstrip()
+        parsed[key] = value
+    for key, value in parsed.items():
+        os.environ.setdefault(key, value)
+    for alias, canonical in aliases.items():
+        if canonical not in os.environ and alias in parsed:
+            os.environ[canonical] = parsed[alias]
+    if project_url:
+        parsed_url = urlsplit(project_url)
+        origin = f"{parsed_url.scheme}://{parsed_url.netloc}"
+        os.environ.setdefault("LANGFUSE_BASE_URL", origin)
+        os.environ.setdefault("LANGFUSE_PRIVATE_BASE_URL", origin)
+
+
+def _resolve_project_url(project_url: str | None) -> str:
+    """Resolve a Langfuse project page from an explicit URL or configured project ID."""
+    candidate = project_url or os.environ.get("LANGFUSE_PROJECT_URL")
+    project_id = os.environ.get("LANGFUSE_INIT_PROJECT_ID")
+    if candidate:
+        parsed = urlsplit(candidate)
+        origin = f"{parsed.scheme}://{parsed.netloc}"
+        os.environ.setdefault("LANGFUSE_BASE_URL", origin)
+        os.environ.setdefault("LANGFUSE_PRIVATE_BASE_URL", origin)
+        if parsed.path.startswith("/project/"):
+            return candidate
+        if parsed.path not in {"", "/"} or not project_id:
+            raise ValueError("Set --project-url to a Langfuse /project/<id> page or configure LANGFUSE_INIT_PROJECT_ID")
+        base = f"{parsed.scheme}://{parsed.netloc}"
+        return f"{base}/project/{quote(project_id, safe='')}"
+
+    base_url = (os.environ.get("LANGFUSE_BASE_URL") or os.environ.get("LANGFUSE_HOST")
+                or os.environ.get("LANGFUSE_PRIVATE_BASE_URL"))
+    if not base_url and project_id:
+        base_url = "http://127.0.0.1:3000"
+        os.environ.setdefault("LANGFUSE_BASE_URL", base_url)
+        os.environ.setdefault("LANGFUSE_PRIVATE_BASE_URL", base_url)
+    if base_url and project_id:
+        parsed = urlsplit(base_url)
+        origin = f"{parsed.scheme}://{parsed.netloc}"
+        os.environ.setdefault("LANGFUSE_BASE_URL", origin)
+        os.environ.setdefault("LANGFUSE_PRIVATE_BASE_URL", origin)
+        return f"{origin}/project/{quote(project_id, safe='')}"
+    raise ValueError("Set --project-url or provide LANGFUSE_PROJECT_URL and LANGFUSE_INIT_PROJECT_ID")
 
 
 def _task_hash(path: Path) -> str:
@@ -122,10 +206,13 @@ def _validate_export_preflight(project_url: str) -> None:
     """Reject missing or mismatched Langfuse settings before starting Harbor."""
     try:
         settings = LangfuseSettings.from_environment(os.environ)
+        ensure_codex_plugin_bundle()
         project = urlsplit(project_url)
         project_port = project.port or 80
     except LangfuseExportError as error:
         raise ValueError(f"Langfuse export preflight failed: {error}") from None
+    except CodexPluginExportError as error:
+        raise ValueError(f"Langfuse trace export preflight failed: {error}") from None
     except ValueError:
         raise ValueError("Langfuse export preflight failed: invalid project URL") from None
 
@@ -137,6 +224,10 @@ def _validate_export_preflight(project_url: str) -> None:
 
 def run_pair(args: argparse.Namespace) -> tuple[int, dict[str, object]]:
     """Run both profiles sequentially, export traces, save comparisons and a manifest."""
+    env_file = getattr(args, "env_file", None)
+    if env_file is not None:
+        _load_langfuse_env_file(env_file, getattr(args, "project_url", None))
+    project_url = _resolve_project_url(getattr(args, "project_url", None))
     catalog_path = args.config.resolve()
     catalog = load_profiles(catalog_path)
     control = catalog.profile(args.control)
@@ -149,8 +240,8 @@ def run_pair(args: argparse.Namespace) -> tuple[int, dict[str, object]]:
         raise ValueError("Paired profiles must use the same model timeout")
     if control.mode != "baseline":
         raise ValueError("Control profile must use baseline mode")
-    validate_project_url(args.project_url)
-    _validate_export_preflight(args.project_url)
+    validate_project_url(project_url)
+    _validate_export_preflight(project_url)
 
     tasks = [path.resolve() for path in args.task]
     if len({path.name for path in tasks}) != len(tasks):
@@ -218,7 +309,7 @@ def run_pair(args: argparse.Namespace) -> tuple[int, dict[str, object]]:
         raise
 
     reports = [
-        str(save_comparison(output_dir, run_id, path.name, args.control, args.variant, args.project_url))
+        str(save_comparison(output_dir, run_id, path.name, args.control, args.variant, project_url))
         for path in tasks
     ]
     manifest["reports"] = reports

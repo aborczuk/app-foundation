@@ -52,6 +52,16 @@
             "statusMessage": "Enforcing low-payload GitHub CLI policy..."
           }
         ]
+      },
+      {
+        "matcher": "Read",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 scripts/hook_enforce_code_reads.py",
+            "statusMessage": "Enforcing the 350-line read limit..."
+          }
+        ]
       }
     ],
     "PostToolUse": [

@@ -79,18 +79,19 @@ This guard enforces the repo reading contract:
 
 - broad root-level `find` scans over code/doc files are denied
 - legacy `read_code_symbols` usage is denied
-- direct shell reads of repo-local code/doc files are denied
-- repo-local `read_code` helper windows over the 80-line max are denied by default
+- unbounded full-file reads of repo-local code/doc files over 350 lines are denied
+- native `Read` and shell reads may select at most 350 lines; smaller whole files are allowed
+- focused shell pipelines such as `cat <file> | rg <pattern>` are allowed
+- repo-local `read_code` helper windows over the 350-line max are denied by default
 - repo-local `read_code` helper usage with `--allow-fallback` is denied
 
-The guard's redirect guidance should point agents to the accepted discovery order:
+The guard's guidance distinguishes direct reads from discovery:
 
-1. Semble `search` for first-pass file and line anchors.
-2. Semble `find_related` when a candidate anchor needs related chunks.
-3. `scripts/read_code.py window` or `context` for bounded exact inspection.
-4. CodeGraph analysis for callers, callees, dependencies, hierarchy, and blast radius.
+1. Read directly when the file or symbol is known; a whole-file read up to 350 lines is allowed. For longer files, read a targeted section with an offset/limit or line range.
+2. Use Semble `search` to locate unknown code and `find_related` to locate related chunks.
+3. Use CodeGraph analysis for callers, callees, dependencies, hierarchy, and blast radius after locating an anchor.
 
-When a denied shell read names a file, the guard gives a bounded read command for that file. The search and read commands use `uv run --project` with the checkout containing the hook scripts. Semble searches the caller's working directory and the bounded reader receives the absolute target file. This also works when Harbor runs Codex in a separate application checkout.
+When a native or shell read would return more than 350 lines, the guard denies it and asks for an explicit bounded range. A focused piped grep/rg query is allowed. The search and read commands use `uv run --project` with the checkout containing the hook scripts. Semble searches the caller's working directory and the bounded reader receives the absolute target file. This also works when Harbor runs Codex in a separate application checkout.
 
 Accepted read paths are:
 
@@ -101,21 +102,19 @@ Accepted read paths are:
 - `uv run python scripts/read_markdown.py --headings <file>`
 - `uv run python scripts/read_markdown.py <file> "<heading>"`
 
-This guard is the shell-policy layer behind the repo instruction to avoid `grep`, `rg`, `cat`, and broad shell search for normal codebase reading.
+This guard is the shell-policy layer behind the repo instruction to use direct bounded reads for known files, Semble/CodeGraph for discovery, and focused piped `grep`/`rg` when searching file contents.
 
-### 2. Grep and broad shell-search guards
+### 2. Shell-search guards
 
 Primary enforcement file:
 
 - [`scripts/hook_pretool_dispatch.py`](/Users/andreborczuk/app-foundation/scripts/hook_pretool_dispatch.py)
 
-The dispatcher denies:
+The dispatcher allows focused `rg` and `grep` searches. It denies:
 
-- direct `grep`
-- direct `rg`
 - direct `git grep`
 
-The intended replacement is semantic or bounded repo-local reading, not unrestricted text search.
+Use a narrow pattern and path with `rg -n <pattern> <path>`. Broad searches can produce large output; after locating a file, read only the needed source window. The separate read guard still limits file-content reads to 350 lines per request.
 
 ### 2b. Edit-start guard
 

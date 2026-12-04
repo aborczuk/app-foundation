@@ -38,6 +38,14 @@ def _seconds(value: float | None) -> str:
     return "Unavailable" if value is None else f"{value:.3f} s"
 
 
+def _payload_details(value: str | None, label: str) -> str:
+    """Render full tool content in a closed, expandable cell."""
+    if value is None:
+        return "—"
+    return (f"<details><summary>{label}</summary><pre style='white-space:pre-wrap;max-width:48rem'>"
+            f"{escape(value)}</pre></details>")
+
+
 def _summary(result: BenchmarkResult) -> dict[str, str]:
     """Read authoritative totals, phase measurements, and the native verifier result."""
     totals = result.usage_totals
