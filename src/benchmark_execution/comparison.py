@@ -56,6 +56,14 @@ def _summary(result: BenchmarkResult) -> dict[str, str]:
     return values
 
 
+def _payload_details(value: str | None, label: str) -> str:
+    """Render full tool content in a closed, expandable cell."""
+    if value is None:
+        return "—"
+    return (f"<details><summary>{label}</summary><pre style='white-space:pre-wrap;max-width:48rem'>"
+            f"{escape(value)}</pre></details>")
+
+
 def _timeline(profile: str, evidence: CodexTimings) -> str:
     """Display timestamped model and tool observations and tell the reader about coverage gaps."""
     rows = []
@@ -72,7 +80,9 @@ def _timeline(profile: str, evidence: CodexTimings) -> str:
             label = f"Model · {item.name}"
         else:
             label = f"{indent}{'Outer tool' if item.layer == 'outer' else 'Nested tool'} · {item.name}"
-        rows.append(f"<tr><th scope='row'>{escape(label)}</th>{cells}</tr>")
+        payload_cells = (f"<td>{_payload_details(item.input, 'View input')}</td>"
+                         f"<td>{_payload_details(item.output, 'View output')}</td>")
+        rows.append(f"<tr><th scope='row'>{escape(label)}</th>{cells}{payload_cells}</tr>")
     gaps = [evidence.gap] if evidence.gap else []
     if not any(item.kind == "model" and item.duration_ms is not None for item in evidence.intervals):
         gaps.append("No model response timing was retained.")
@@ -80,7 +90,7 @@ def _timeline(profile: str, evidence: CodexTimings) -> str:
         gaps.append("No completed tool timing was retained.")
     notes = "".join(f"<p>{escape(gap)}</p>" for gap in gaps)
     return f"""<section><h2>{escape(profile)}</h2>{notes}<div class="scroll"><table>
-<thead><tr><th>Observation</th><th>Offset</th><th>Duration</th><th>Input</th><th>Cached</th><th>Output</th></tr></thead>
+<thead><tr><th>Observation</th><th>Offset</th><th>Duration</th><th>Input tokens</th><th>Cached tokens</th><th>Output tokens</th><th>Call input</th><th>Call output</th></tr></thead>
 <tbody>{''.join(rows)}</tbody></table></div></section>"""
 
 

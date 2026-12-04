@@ -1,5 +1,6 @@
 """Read timing intervals and token counts from retained Codex rollouts."""
 
+import json
 from datetime import datetime
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -33,6 +34,8 @@ class CodexInterval(BaseModel):
     interval_id: str | None = None
     parent_id: str | None = None
     layer: Literal["outer", "nested"] | None = None
+    input: str | None = None
+    output: str | None = None
 
 
 class CodexTimings(BaseModel):
@@ -52,6 +55,13 @@ def _event_timestamp_ms(record: dict) -> int | None:
         return round(parsed.timestamp() * 1000) if parsed.tzinfo is not None else None
     except (ValueError, OverflowError):
         return None
+
+
+def _payload_text(value: object) -> str | None:
+    """Preserve a recorded tool payload as readable text for the comparison report."""
+    if value is None:
+        return None
+    return value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, sort_keys=True)
 
 
 def _response_intervals(rollout: Path) -> list[CodexInterval]:
@@ -130,16 +140,23 @@ def _tool_intervals(rollout: Path) -> list[CodexInterval]:
         name = item.get("tool") or item.get("name")
         if not name:
             name = "Shell" if item["type"] == "CommandExecution" else item["type"]
+        item_type = item["type"]
+        if item_type == "CommandExecution":
+            call_input = _payload_text({key: item[key] for key in ("command", "cwd", "parsed_cmd") if key in item})
+            call_output = _payload_text({key: item[key] for key in ("aggregated_output", "exit_code", "status") if key in item})
+        else:
+            call_input = _payload_text({key: item[key] for key in ("server", "tool", "arguments", "input") if key in item})
+            call_output = _payload_text({key: item[key] for key in ("result", "output", "status") if key in item})
         intervals.append(CodexInterval(kind="tool", name=str(name), start_ms=started,
                                        duration_ms=duration,
                                        interval_id=f"{rollout.name}:item:{item_id}" if item_id else None,
-                                       layer="nested"))
+                                       layer="nested", input=call_input, output=call_output))
     return intervals
 
 
 def _outer_tool_intervals(rollout: Path) -> list[CodexInterval]:
     """Pair model-visible custom tool calls with their recorded outputs."""
-    starts: dict[str, tuple[int, str]] = {}
+    starts: dict[str, tuple[int, str, str | None]] = {}
     intervals = []
     for record in iter_event_objects(rollout):
         payload = record.get("payload")
@@ -153,14 +170,17 @@ def _outer_tool_intervals(rollout: Path) -> list[CodexInterval]:
         if timestamp is None or timestamp < 0:
             continue
         if item_type == "custom_tool_call":
-            starts[call_id] = (timestamp, str(payload.get("name") or "Custom tool"))
+            starts[call_id] = (timestamp, str(payload.get("name") or "Custom tool"),
+                               _payload_text(payload.get("input")))
         elif item_type == "custom_tool_call_output" and call_id in starts:
-            started, name = starts.pop(call_id)
+            started, name, call_input = starts.pop(call_id)
+            call_output = _payload_text(payload.get("output"))
             if timestamp < started:
                 continue
             intervals.append(CodexInterval(
                 kind="tool", name=name, start_ms=started, duration_ms=timestamp - started,
                 interval_id=f"{rollout.name}:call:{call_id}", layer="outer",
+                input=call_input, output=call_output,
             ))
     return intervals
 

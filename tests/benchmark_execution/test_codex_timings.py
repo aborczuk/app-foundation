@@ -4,7 +4,8 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
-from benchmark_execution.codex_timings import collect_codex_timings
+from benchmark_execution.codex_timings import CodexTimings, collect_codex_timings
+from benchmark_execution.comparison import _timeline
 
 
 def test_collects_model_tokens_and_tool_duration_from_rollout_events(tmp_path: Path) -> None:
@@ -69,3 +70,46 @@ def test_tool_duration_is_unknown_when_start_time_is_missing(tmp_path: Path) -> 
     assert len(timings.intervals) == 1
     assert timings.intervals[0].kind == "tool"
     assert timings.intervals[0].duration_ms is None
+
+
+def test_collects_outer_and_nested_tool_inputs_and_outputs(tmp_path: Path) -> None:
+    """Retain model-visible calls and executed command details for the comparison report."""
+    rollout = tmp_path / "rollout-1.jsonl"
+    start_ms = int(datetime(2026, 12, 2, 12, 0, 0, tzinfo=timezone.utc).timestamp() * 1000)
+    rollout.write_text("".join(json.dumps(event) + "\n" for event in [
+        {
+            "type": "response_item",
+            "timestamp": "2026-12-02T12:00:01+00:00",
+            "payload": {"type": "custom_tool_call", "call_id": "call-1", "name": "exec",
+                        "input": "read the source"},
+        },
+        {
+            "type": "event_msg",
+            "payload": {"type": "item_completed", "started_at_ms": start_ms + 2000,
+                        "completed_at_ms": start_ms + 3000,
+                        "item": {"type": "CommandExecution", "id": "command-1",
+                                 "command": "sed -n '1,20p' module.py", "cwd": "/app",
+                                 "aggregated_output": "source line", "exit_code": 0}},
+        },
+        {
+            "type": "response_item",
+            "timestamp": "2026-12-02T12:00:04+00:00",
+            "payload": {"type": "custom_tool_call_output", "call_id": "call-1",
+                        "output": "source line"},
+        },
+    ]), encoding="utf-8")
+
+    timings = collect_codex_timings(tmp_path)
+    outer = next(item for item in timings.intervals if item.name == "exec")
+    nested = next(item for item in timings.intervals if item.input and "sed -n" in item.input)
+
+    assert (outer.input, outer.output) == ("read the source", "source line")
+    assert nested.input is not None and "sed -n" in nested.input and "/app" in nested.input
+    assert nested.output is not None
+    nested_output = json.loads(nested.output)
+    assert nested_output["aggregated_output"] == "source line"
+    assert nested_output["exit_code"] == 0
+    report = _timeline("foundation", CodexTimings(intervals=(outer, nested)))
+    assert "<summary>View input</summary>" in report
+    assert "<summary>View output</summary>" in report
+    assert "read the source" in report and "source line" in report
