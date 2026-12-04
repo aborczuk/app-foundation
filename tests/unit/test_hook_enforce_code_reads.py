@@ -38,20 +38,20 @@ def test_read_code_window_limit_comes_from_env_var() -> None:
     assert "over 12 are denied" in decision["permissionDecisionReason"]
 
 
-def test_read_code_window_default_limit_is_80_lines() -> None:
-    """Allow an 80-line window and deny an 81-line window by default."""
+def test_read_code_window_default_limit_is_350_lines() -> None:
+    """Allow a 350-line window and deny a 351-line window by default."""
     assert _run_hook(
-        "uv run python scripts/read_code.py window scripts/read_code.py 1 80",
+        "uv run python scripts/read_code.py window scripts/read_code.py 1 350",
     ) == ""
 
     stdout = _run_hook(
-        "uv run python scripts/read_code.py window scripts/read_code.py 1 81",
+        "uv run python scripts/read_code.py window scripts/read_code.py 1 351",
     )
 
     assert stdout
     decision = json.loads(stdout)["hookSpecificOutput"]
     assert decision["permissionDecision"] == "deny"
-    assert "over 80 are denied" in decision["permissionDecisionReason"]
+    assert "over 350 are denied" in decision["permissionDecisionReason"]
 
 
 def test_read_code_window_limit_uses_bounded_span_not_end_line() -> None:
@@ -77,8 +77,8 @@ def test_read_code_window_limit_denies_actual_span_over_limit() -> None:
     assert "over 80 are denied" in decision["permissionDecisionReason"]
 
 
-def test_direct_code_file_read_guidance_points_to_bounded_reader_and_semble() -> None:
-    """Offer a bounded command for a known file and retain Semble for discovery."""
+def test_unbounded_large_file_read_guidance_points_to_bounded_range_and_rg() -> None:
+    """Require a range for large files and suggest focused rg for discovery."""
     read_token = "ca" + "t"
     stdout = _run_hook(f"{read_token} scripts/read_code.py")
 
@@ -86,18 +86,32 @@ def test_direct_code_file_read_guidance_points_to_bounded_reader_and_semble() ->
     decision = json.loads(stdout)["hookSpecificOutput"]
     assert decision["permissionDecision"] == "deny"
     reason = decision["permissionDecisionReason"]
-    assert "semble search" in reason
-    assert "semble find-related" in reason
-    assert "max-snippet-lines 10" in reason
+    assert "rg -n" in reason
+    assert "semble" not in reason
+    assert "sed -n 'START,ENDp'" in reason
     assert "window " in reason
-    assert reason.index("window ") < reason.index("semble search")
 
 
-def test_broad_root_scan_guidance_points_to_semble_first() -> None:
-    """Broad root scans should point agents to Semble before scoped inventories."""
+def test_small_file_can_be_read_directly() -> None:
+    """A known file under the line limit does not require the helper."""
+    assert _run_hook("cat tests/unit/test_hook_enforce_code_reads.py") == ""
+
+
+def test_large_file_allows_targeted_range() -> None:
+    """A file over the limit can be read directly when its range is bounded."""
+    assert _run_hook("sed -n '1,350p' scripts/read_code.py") == ""
+
+
+def test_focused_rg_pipeline_is_allowed_for_large_source_file() -> None:
+    """A focused rg search stays allowed when its result is piped through head."""
+    assert _run_hook("rg -n 'def main' scripts/hook_enforce_code_reads.py | head -20") == ""
+
+
+def test_broad_root_scan_guidance_points_to_focused_search() -> None:
+    """Broad root scans should point agents to focused search or scoped inventories."""
     stdout = _run_hook("find . -name '*.py'")
 
     assert stdout
     decision = json.loads(stdout)["hookSpecificOutput"]
     assert decision["permissionDecision"] == "deny"
-    assert "semble search" in decision["permissionDecisionReason"]
+    assert "rg -n" in decision["permissionDecisionReason"]

@@ -90,8 +90,11 @@ Set `TASK_DIR` to the absolute path of the Harbor task. For a separate project, 
 uv run --no-sync benchmark-pair-run \
   --config config/benchmark_profiles.example.yaml \
   --task "$TASK_DIR" --output-dir ./benchmark-runs \
-  --run-id invoice-001 --project-url "$LANGFUSE_PROJECT_URL"
+  --run-id invoice-001 --project-url "$LANGFUSE_PROJECT_URL" \
+  --env-file config/langfuse/.env.local
 ```
+
+The optional `--env-file` reads local Langfuse credentials directly from a Compose env file. Only the Langfuse project keys are loaded; unrelated service secrets are ignored. Compose project keys are mapped to the exporter's canonical names, and the endpoint is inferred from `--project-url` unless configured in the process environment or file. Existing process environment values take precedence. The command never writes credentials to its manifest or comparison report.
 
 The paired command runs the baseline and foundation profiles sequentially with the same task directories, run ID, model, reasoning effort, timeout, and complete task-tree fingerprint. It records hashes for the runner package, `pyproject.toml`, and `uv.lock`. It resolves each configured Docker image to its local immutable image ID, records that ID, and checks that the task tree, profile catalog, code, and image identity stay unchanged between profiles. It always requests Langfuse export, writes `paired-run.json` as it progresses, and saves one side-by-side HTML report per task. A verifier failure or rejected Langfuse export makes the command exit nonzero while preserving the manifest, result bundles and reports for diagnosis. Interrupted runs retain progress; an existing run ID is rejected so prior evidence cannot be overwritten. Use a fresh run ID to repeat a comparison.
 

@@ -51,7 +51,7 @@ TEXT_EXTENSIONS = {
     ".env",
 }
 
-MAX_HELPER_LINES = int(os.environ.get("SPECKIT_READ_CODE_MAX_LINES", "80") or "80")
+MAX_HELPER_LINES = int(os.environ.get("SPECKIT_READ_CODE_MAX_LINES", "350") or "350")
 SCRIPT_DIR = Path(__file__).resolve().parent
 
 
@@ -153,6 +153,17 @@ def _is_repo_code_doc_file(path_text: str) -> bool:
         return False
 
     return True
+
+
+def _count_lines(path: Path) -> int:
+    """Count lines without loading a complete source file into memory."""
+    line_count = 0
+    last_byte = b""
+    with path.open("rb") as source:
+        while chunk := source.read(64 * 1024):
+            line_count += chunk.count(b"\n")
+            last_byte = chunk[-1:]
+    return line_count + int(bool(last_byte and last_byte != b"\n"))
 
 
 def _extract_read_code_policy(command: str) -> tuple[str, str, int, bool] | None:
@@ -299,8 +310,7 @@ def main() -> int:
             markdown = shlex.quote(str(SCRIPT_DIR / "read_markdown.py"))
             _emit_deny(
                 "Broad root-level file scans are denied (for example `find . -name '*.py'`). "
-                f"Use Semble first (`{run} semble search <query> . -k 5 --max-snippet-lines 10`) "
-                "for file/line anchors, "
+                "Use a focused `rg -n <pattern> <path>` search, "
                 f"`{run} python {markdown} --headings <absolute-file>` for markdown reads, "
                 "or scope inventory to explicit directories (for example `find src tests -name '*.py'`)."
             )
@@ -333,18 +343,38 @@ def main() -> int:
     if not any(token in command for token in risky_read_tokens):
         return 0
 
+    # Focused grep/rg searches emit matching lines instead of dumping the whole file.
+    # Match both searches at the start of a command and searches in a pipeline.
+    if re.search(r"(?:^|[|;&]\s*)(?:\S*/)?(?:grep|rg)\b", command):
+        return 0
+
     workdir = Path(tool_input.get("workdir") or payload.get("cwd") or Path.cwd()).absolute()
     for candidate in _extract_candidate_paths(command):
         target = workdir / candidate
         if _is_repo_code_doc_file(str(target)):
+            try:
+                total_lines = _count_lines(target)
+            except OSError:
+                continue
+            if total_lines <= MAX_HELPER_LINES:
+                continue
+
+            line_range = re.search(r"\bsed\s+-n\s+['\"]?(\d+),(\d+)p", command)
+            if line_range is not None:
+                selected_lines = int(line_range.group(2)) - int(line_range.group(1)) + 1
+                if 0 <= selected_lines <= MAX_HELPER_LINES:
+                    continue
+            line_limit = re.search(r"\b(?:head|tail)\s+(?:-n\s*|--lines=)(\d+)", command)
+            if line_limit is not None and int(line_limit.group(1)) <= MAX_HELPER_LINES:
+                continue
+
             run = _foundation_run()
             reader = shlex.quote(str(SCRIPT_DIR / "read_code.py"))
-            bounded = f"{run} python {reader} window {shlex.quote(str(target))} 1 {MAX_HELPER_LINES}"
             _emit_deny(
-                f"Direct shell reads are denied. Read the file with `{bounded}`. "
-                "For discovery use "
-                f"`{run} semble search <query> . -k 5 --max-snippet-lines 10` or "
-                f"`{run} semble find-related <file> <line> . -k 5 --max-snippet-lines 10`."
+                f"Unbounded shell reads over {MAX_HELPER_LINES} lines are denied. "
+                "Use a targeted `sed -n 'START,ENDp'`/`head -n N` range, or read a bounded "
+                f"window with `{run} python {reader} window {shlex.quote(str(target))} START END`. "
+                "Use a focused `rg -n <pattern> <path>` search when the file or symbol is unknown."
             )
             return 0
 

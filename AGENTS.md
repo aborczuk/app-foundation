@@ -40,7 +40,7 @@ Never read `.speckit/*-ledger.jsonl` files directly. All access routes through s
 1. **Semble** (`semble`) owns semantic search and related-code discovery. Start there for codebase research. The MCP launcher uses `.venv/bin/semble --content all` and preserves the cache at `.codegraphcontext/semble-cache`.
 2. **CodeGraph** (`codegraph`) owns structural discovery and its SQLite index. The pinned binary serves MCP from the checkout and exposes `explore`, `search`, `callers`, `callees`, `impact`, and `status` with the `codegraph_` prefix.
 3. **codebase-lsp** runs `uv run python -m mcp_codebase` from the checkout. Pyright powers `get_type` and `get_diagnostics`.
-4. **Bounded reads** use `scripts/read_code.py window` and `scripts/read_markdown.py` for current source and documentation directly from disk.
+4. **Bounded reads** use `scripts/read_code.py window` for targeted ranges in larger source files and `scripts/read_markdown.py` for Markdown headings. Files up to 350 lines may be read whole.
 
 1. Think Before Coding
 Don't assume. Don't hide confusion. Surface tradeoffs.
@@ -82,12 +82,11 @@ These guidelines are working if: fewer unnecessary changes in diffs, fewer rewri
 
 Resolve helper scripts and their uv project from the Foundation root, which defaults to this repository's root. If the run supplies a separate Foundation root, keep the task checkout as the tool working directory and invoke helpers with `uv run --project <foundation-root> --no-sync python <foundation-root>/scripts/<helper>.py`. Pass absolute paths for files in the task checkout.
 
-1. Use Semble `search(query, repo=<task-repo-root>, top_k=5, max_snippet_lines=10)` for a first anchor. Use `find_related(file_path, line, repo=<task-repo-root>, top_k=5, max_snippet_lines=10)` for related code.
-2. Use CodeGraph for structural questions about the anchored symbol. The guarded CLI supports `read_code.py find name|pattern|variable <query>` and `read_code.py analyze callers|calls|impact <symbol>`. Run `uv run --no-sync python scripts/read_code.py analyze status` for the upstream index state.
-3. Read the exact source with `uv run --no-sync python scripts/read_code.py window <file> <start> <end>`. Keep each window at 80 lines or fewer. For Markdown, use `scripts/read_markdown.py --headings <file>` or `scripts/read_markdown.py <file> "<exact heading>"`. Direct shell reads and broad text searches are denied by the repository hooks.
-   - Do not probe the hooks with `rg`, broad shell searches, oversized source windows, or raw `git diff`; these are rejected and counted as tool failures. A source window is 80 lines inclusive, so require `end - start + 1 <= 80`; split wider spans into multiple calls. Use Semble for discovery, bounded windows for source, and the Foundation `scripts/git_diff_guard.py` for diffs.
-4. If Semble MCP is unavailable, use `uv run --no-sync python scripts/read_code.py context "<query>" --path <file>` or the Semble CLI with `SEMBLE_CACHE_LOCATION=.codegraphcontext/semble-cache`. Use `--next-candidate` or `--candidate-index N` to move through results. Request `--inline-body` after the bounded context call for the same query.
-5. If CodeGraph reports pending files or is unavailable, use a bounded disk window for current content. CodeGraph reconciles edits itself, including edits made while disconnected. Installation and one-time initialization are documented in the [CodeGraph quickstart](specs/064-replace-cgc-codegraph/quickstart.md).
+1. If you know the file or symbol, read it directly. A full-file read of up to 350 lines is allowed; for a larger file, use an explicit offset/limit or line range of 350 lines or fewer.
+2. If you do not know where the code is, make one focused repository search, follow a useful result, and read that file directly. Reuse the located path and avoid repeating searches for the same code.
+3. Each `read_code.py window` may contain up to 350 lines inclusive (`end - start + 1 <= 350`). For Markdown, use `scripts/read_markdown.py --headings <file>` or `scripts/read_markdown.py <file> "<exact heading>"`. Direct full-file reads over 350 lines are denied. Use focused `rg -n <pattern> <path>` searches to locate unknown files or symbols, then read the relevant file directly.
+   - Do not use broad shell searches, oversized source windows, or raw `git diff`. Read directly when you know what to inspect, and use the Foundation `scripts/git_diff_guard.py` for diffs.
+4. If a helper is unavailable, read the current task-checkout file directly with a bounded window.
 
 ### Benchmark task containers
 

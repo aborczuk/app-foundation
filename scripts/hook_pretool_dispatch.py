@@ -55,25 +55,15 @@ def _worktree_guard(command: str) -> str | None:
 
 
 def _grep_guard(command: str) -> str | None:
-    """Redirect direct shell searches to Semble in the installed foundation project."""
+    """Keep Git's index-aware grep behind the Git guard; allow ordinary `rg` searches."""
     run = f"uv run --project {shlex.quote(str(REPO_ROOT))} --no-sync"
     if re.search(r"(?<!\S)git\s+grep(?:\s|$)", command):
         github_guard = shlex.quote(str(SCRIPT_DIR / "github_guard.py"))
         return (
-            "Direct `git grep` is denied. For repo search use Semble first "
-            f"(`{run} semble search <query> . -k 5 --max-snippet-lines 10`) "
-            "to get file/line anchors, then use bounded read_code windows. "
+            "Direct `git grep` is denied; use a focused `rg -n <pattern> <path>` search. "
             f"For remote/history inspection use `{run} python {github_guard} run -- gh ...` "
             "or bounded `git log -S/-G` history queries."
         )
-    for match in re.finditer(r"(?<![a-zA-Z0-9_])(grep|rg)(\s|$)", command):
-        before = command[: match.start()].rstrip()
-        if not before.endswith("|"):
-            return (
-                "Direct grep/rg Bash search is denied. Use Semble first "
-                f"(`{run} semble search <query> . -k 5 --max-snippet-lines 0`) "
-                "for repo lookup, then inspect selected anchors with bounded read_code windows."
-            )
     return None
 
 

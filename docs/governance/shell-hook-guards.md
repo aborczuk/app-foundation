@@ -103,19 +103,17 @@ Accepted read paths are:
 
 This guard is the shell-policy layer behind the repo instruction to avoid `grep`, `rg`, `cat`, and broad shell search for normal codebase reading.
 
-### 2. Grep and broad shell-search guards
+### 2. Shell-search guards
 
 Primary enforcement file:
 
 - [`scripts/hook_pretool_dispatch.py`](/Users/andreborczuk/app-foundation/scripts/hook_pretool_dispatch.py)
 
-The dispatcher denies:
+The dispatcher allows focused `rg` and `grep` searches. It denies:
 
-- direct `grep`
-- direct `rg`
 - direct `git grep`
 
-The intended replacement is semantic or bounded repo-local reading, not unrestricted text search.
+Use a narrow pattern and path with `rg -n <pattern> <path>`. Broad searches can produce large output; after locating a file, read only the needed source window. The separate read guard still limits file-content reads.
 
 ### 2b. Edit-start guard
 

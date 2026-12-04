@@ -33,7 +33,58 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--run-id", default=None, help="Run identifier (generated if omitted)")
     parser.add_argument("--wall-timeout", type=float, default=3600, help="Per-task wall-clock limit in seconds")
     parser.add_argument("--project-url", required=True, help="Private loopback Langfuse project URL")
+    parser.add_argument("--env-file", type=Path, help="Compose env file containing local Langfuse project credentials")
     return parser
+
+
+def _load_langfuse_env_file(path: Path, project_url: str) -> None:
+    """Load only Langfuse settings from a Compose env file without shell evaluation."""
+    aliases = {
+        "LANGFUSE_INIT_PROJECT_PUBLIC_KEY": "LANGFUSE_PUBLIC_KEY",
+        "LANGFUSE_INIT_PROJECT_SECRET_KEY": "LANGFUSE_SECRET_KEY",
+    }
+    direct_keys = {
+        "LANGFUSE_BASE_URL", "LANGFUSE_HOST", "LANGFUSE_PUBLIC_KEY",
+        "LANGFUSE_SECRET_KEY", "LANGFUSE_PRIVATE_BASE_URL",
+    }
+    parsed: dict[str, str] = {}
+    for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+        entry = line.strip()
+        if not entry or entry.startswith("#"):
+            continue
+        if entry.startswith("export "):
+            entry = entry[7:].lstrip()
+        key, separator, raw_value = entry.partition("=")
+        key = key.strip()
+        if key not in direct_keys and key not in aliases:
+            continue
+        if not separator:
+            raise ValueError(f"Invalid Langfuse env-file entry on line {line_number}")
+        value = raw_value.strip()
+        if value.startswith(("'", '"')):
+            quote = value[0]
+            closing = value.find(quote, 1)
+            trailing = value[closing + 1 :].strip()
+            if closing < 0 or trailing and not trailing.startswith("#"):
+                raise ValueError(f"Invalid Langfuse env-file value on line {line_number}")
+            value = value[1:closing]
+        elif " #" in value:
+            value = value.split(" #", 1)[0].rstrip()
+        parsed[key] = value
+
+    # Prefer explicit canonical names when a file contains both forms.
+    for key in direct_keys:
+        if key in parsed:
+            os.environ.setdefault(key, parsed[key])
+    for alias, canonical in aliases.items():
+        if canonical not in os.environ and alias in parsed:
+            os.environ[canonical] = parsed[alias]
+
+    project = urlsplit(project_url)
+    origin = f"{project.scheme}://{project.netloc}"
+    if "LANGFUSE_BASE_URL" not in os.environ and "LANGFUSE_HOST" not in os.environ:
+        os.environ["LANGFUSE_BASE_URL"] = origin
+    os.environ.setdefault("LANGFUSE_PRIVATE_BASE_URL", origin)
 
 
 def _task_hash(path: Path) -> str:
@@ -150,6 +201,8 @@ def run_pair(args: argparse.Namespace) -> tuple[int, dict[str, object]]:
     if control.mode != "baseline":
         raise ValueError("Control profile must use baseline mode")
     validate_project_url(args.project_url)
+    if args.env_file is not None:
+        _load_langfuse_env_file(args.env_file, args.project_url)
     _validate_export_preflight(args.project_url)
 
     tasks = [path.resolve() for path in args.task]
