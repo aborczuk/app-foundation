@@ -1,6 +1,8 @@
 """Save a side-by-side HTML comparison from two persisted Harbor result bundles."""
 
 import argparse
+import json
+import sys
 from html import escape
 from pathlib import Path
 from urllib.parse import quote, urlsplit
@@ -92,6 +94,106 @@ def _failures(profile: str, directory: Path, run: Path) -> str:
     return f'<section><h3>{escape(profile)}</h3>{table}</section>'
 
 
+def _format_number(value: object) -> str:
+    """Format a saved number for a compact terminal report."""
+    return "Unavailable" if value is None else f"{value:,}" if isinstance(value, int) else str(value)
+
+
+def _failed_command_later_passed(directory: Path, path: str, line: int) -> bool:
+    """Identify a failed command that was rerun successfully later in the same session."""
+    artifact = directory / path
+    try:
+        lines = artifact.read_text(encoding="utf-8").splitlines()
+        failed = json.loads(lines[line - 1]).get("item", {})
+        command = failed.get("command")
+        if not command:
+            return False
+        for entry in lines[line:]:
+            item = json.loads(entry).get("item", {})
+            if (item.get("type") == "command_execution" and item.get("command") == command
+                    and item.get("exit_code") == 0):
+                return True
+        return False
+    except (IndexError, OSError, ValueError, TypeError):
+        return False
+
+
+def _preflight_timings(directory: Path) -> list[tuple[str, str, float]]:
+    """Read per-check durations when retained by the Foundation preflight."""
+    checks = []
+    for artifact in sorted(directory.glob("harbor/trial/*/agent/foundation-preflight.jsonl")):
+        for line in artifact.read_text(encoding="utf-8").splitlines():
+            try:
+                event = json.loads(line)
+                elapsed = event.get("elapsed_seconds")
+                if isinstance(elapsed, (int, float)):
+                    checks.append((str(event.get("check", "check")), str(event.get("status", "unknown")), elapsed))
+            except (ValueError, AttributeError):
+                continue
+    return checks
+
+
+def format_terminal_summary(output_dir: Path, run_id: str, task_id: str, control: str, variant: str) -> str:
+    """Format saved paired metrics and actionable failure reasons for the terminal."""
+    run = output_dir / run_id
+    profiles = (control, variant)
+    summaries = []
+    failures_by_profile = []
+    preflight_by_profile = []
+    for profile in profiles:
+        directory = run / profile / task_id
+        result = BenchmarkResult.model_validate_json((directory / "result.json").read_bytes())
+        try:
+            timings = CodexTimings.model_validate_json((directory / TIMING_FILE).read_bytes())
+        except FileNotFoundError:
+            timings = CodexTimings()
+        failures = collect_failures(directory)
+        summary = _summary(result)
+        model_calls = sum(item.kind == "model" for item in timings.intervals)
+        tool_calls = sum(item.kind == "tool" for item in timings.intervals)
+        summary["Model requests"] = _format_number(model_calls)
+        summary["Tool calls"] = _format_number(tool_calls)
+        summary["Tool failures"] = _format_number(sum(group.count for group in failures))
+        input_tokens = result.usage_totals.input_tokens
+        cached_tokens = result.usage_totals.cached_input_tokens
+        summary["Uncached input"] = _format_number(input_tokens - cached_tokens
+                                                   if input_tokens is not None and cached_tokens is not None else None)
+        summary["Cached input share"] = (f"{cached_tokens / input_tokens:.1%}"
+                                         if input_tokens and cached_tokens is not None else "Unavailable")
+        summary["Average input / request"] = _format_number(round(input_tokens / model_calls)
+                                                             if input_tokens is not None and model_calls else None)
+        summaries.append(summary)
+        failures_by_profile.append(failures)
+        preflight_by_profile.append(_preflight_timings(directory))
+
+    rows = [(label, summaries[0].get(label, "Unavailable"), summaries[1].get(label, "Unavailable"))
+            for label in dict.fromkeys((*summaries[0], *summaries[1]))]
+    widths = [max(len(row[column]) for row in [("Metric", control, variant), *rows]) for column in range(3)]
+    table = [" | ".join(value.ljust(widths[index]) for index, value in enumerate(("Metric", control, variant))),
+             "-+-".join("-" * width for width in widths)]
+    table.extend(" | ".join(value.ljust(widths[index]) for index, value in enumerate(row)) for row in rows)
+    output = [f"Benchmark comparison · {task_id} · {run_id}", *table, "",
+              "Failures (expected red tests are marked when the same command later passes):"]
+    for profile, failures in zip(profiles, failures_by_profile):
+        if not failures:
+            output.append(f"  {profile}: none")
+            continue
+        for group in failures:
+            recovered = _failed_command_later_passed(run / profile / task_id, group.path, group.line)
+            suffix = " (same command later passed)" if recovered else ""
+            output.append(f"  {profile}: {group.tool} — {group.reason}{suffix} "
+                          f"[{group.count}; {profile}/{task_id}/{group.path}:L{group.line}]")
+    output.append("\nPreflight timings:")
+    for profile, checks in zip(profiles, preflight_by_profile):
+        if checks:
+            for name, status, elapsed in checks:
+                output.append(f"  {profile}: {name} — {status}, {elapsed:.3f} s")
+        else:
+            output.append(f"  {profile}: unavailable in this run's preflight artifact")
+    output.append("Agent setup is the Harbor phase total; it can include startup work beyond these named checks.")
+    return "\n".join(output)
+
+
 def validate_project_url(project_url: str) -> None:
     """Require a credential-free private loopback Langfuse project URL."""
     project = urlsplit(project_url)
@@ -143,6 +245,7 @@ time between recorded Codex events and can include orchestration and tool execut
 Timing rows can overlap. Cached input is included in input totals.</p><div class="pair">{''.join(timelines)}</div>
 <h2>Tool and setup failures</h2><div class="pair">{''.join(failures)}</div></main></html>
 """, encoding="utf-8")
+    print(format_terminal_summary(output_dir, run_id, task_id, control, variant), file=sys.stderr)
     return report
 
 

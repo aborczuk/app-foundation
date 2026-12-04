@@ -30,6 +30,8 @@ class FailureGroup:
 def _shell_reason(tool: str, output: str, exit_code: int) -> str:
     """Classify common environmental and usage errors without copying log text."""
     output = output.lower()
+    if "no such file or directory" in output and ("ls:" in output or "cannot access" in output):
+        return "The requested file or helper path does not exist in this working directory"
     if "can't open file" in output and "no such file" in output:
         return "The helper script was unavailable at the requested path"
     if tool == "Diff guard" and any(message in output for message in (
@@ -46,6 +48,9 @@ def _shell_reason(tool: str, output: str, exit_code: int) -> str:
         return "The command used an unsupported argument"
     if "modulenotfounderror" in output or "importerror" in output:
         return "Python could not import a module"
+    exception = re.search(r"(?m)^([a-z_][a-z0-9_]*(?:error|exception)):\s*(.+)$", output)
+    if exception:
+        return f"{exception[1]}: {exception[2][:180]}"
     return f"Command exited with status {exit_code}"
 
 
