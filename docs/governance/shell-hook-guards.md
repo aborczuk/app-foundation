@@ -137,27 +137,12 @@ This guard denies direct `pyright` execution.
 
 The intended path is:
 
-- `edit_validate --paths <paths> --tests <selectors>`
-- `edit_sync`
+- `uv run --no-sync python scripts/edit_code.py validate --paths <paths> --tests <selectors>`
+- `uv run --no-sync python scripts/edit_code.py sync --paths <paths> --tests <selectors> --commit-message <message>`
 
 That keeps type-checking inside the repo’s deterministic edit validation order.
 
-### 4. Ruff guard
-
-Primary enforcement file:
-
-- [`scripts/hook_enforce_ruff_guard.py`](/Users/andreborczuk/app-foundation/scripts/hook_enforce_ruff_guard.py)
-
-This guard denies direct `ruff` execution unless the command already routes through the repo wrapper.
-
-The intended path is:
-
-- `edit_validate`
-- `uv run --no-sync python scripts/ruff_guard.py <python-paths>`
-
-The wrapper exists to keep lint scope narrow and output bounded.
-
-### 5. Git diff guard
+### 4. Git diff guard
 
 Primary enforcement file:
 
@@ -223,9 +208,10 @@ Current local registration shape:
 
 - `PreToolUse` with matchers `Bash` and `Edit|Write|MultiEdit|apply_patch` routes to `scripts/hook_pretool_dispatch.py`
 
-Current Git hook shape (fallback safeguards for direct Git commits):
-
-- `.githooks/pre-commit` runs `scripts/git_pre_commit_lint.py`, which skips duplicate lint only when exact verified `ruff` evidence matches the staged files and config, and otherwise runs `scripts/ruff_guard.py`
+Ruff is checked in CI with `uv run ruff check .`. `edit_code.py validate` and
+`edit_code.py sync` also run the scoped `scripts/ruff_guard.py` check as part of
+their validation workflow. There is no separate Ruff command guard or Git
+pre-commit Ruff check.
 
 ## Practical Reading Order
 
@@ -235,8 +221,7 @@ If you need to trace shell-command policy, read these files in order:
 2. [`scripts/hook_pretool_dispatch.py`](/Users/andreborczuk/app-foundation/scripts/hook_pretool_dispatch.py)
 3. [`scripts/hook_enforce_code_reads.py`](/Users/andreborczuk/app-foundation/scripts/hook_enforce_code_reads.py)
 4. [`scripts/hook_enforce_pyright_guard.py`](/Users/andreborczuk/app-foundation/scripts/hook_enforce_pyright_guard.py)
-5. [`scripts/hook_enforce_ruff_guard.py`](/Users/andreborczuk/app-foundation/scripts/hook_enforce_ruff_guard.py)
-6. [`scripts/hook_enforce_git_diff_guard.py`](/Users/andreborczuk/app-foundation/scripts/hook_enforce_git_diff_guard.py)
-7. [`docs/governance/read-code-stdio-worker.md`](/Users/andreborczuk/app-foundation/docs/governance/read-code-stdio-worker.md)
+5. [`scripts/hook_enforce_git_diff_guard.py`](/Users/andreborczuk/app-foundation/scripts/hook_enforce_git_diff_guard.py)
+6. [`docs/governance/read-code-stdio-worker.md`](/Users/andreborczuk/app-foundation/docs/governance/read-code-stdio-worker.md)
 
 That order moves from high-level repo policy to dispatcher logic, then per-command guard rules, then the underlying read backend that the guards are trying to protect.

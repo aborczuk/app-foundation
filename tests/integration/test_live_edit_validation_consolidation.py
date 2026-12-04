@@ -10,7 +10,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from scripts import edit_code, git_pre_commit_lint, hook_posttool_edit_validation
+from scripts import edit_code, hook_posttool_edit_validation
 from scripts import workflow_evidence as we
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -26,12 +26,11 @@ def _run_git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def test_live_inconsistent_multi_file_edit_edit_code_evidence_and_git_hook_fallback(
+def test_live_inconsistent_multi_file_edit_and_edit_code_evidence(
     tmp_path: Path,
     monkeypatch,
-    capsys,
 ) -> None:
-    """Live E2E: inconsistent edits -> restore -> edit_code evidence reuse -> git hook fallback."""
+    """Live E2E: inconsistent edits -> restore -> edit_code validation evidence reuse."""
     assert _run_git(tmp_path, "init").returncode == 0
     assert _run_git(tmp_path, "config", "user.email", "test@example.com").returncode == 0
     assert _run_git(tmp_path, "config", "user.name", "Test User").returncode == 0
@@ -41,18 +40,11 @@ def test_live_inconsistent_multi_file_edit_edit_code_evidence_and_git_hook_fallb
     (tmp_path / "pyproject.toml").write_text("[tool.ruff]\nline-length = 100\n", encoding="utf-8")
     (tmp_path / "uv.lock").write_text("version = 1\n", encoding="utf-8")
 
-    # Give the hook and its entrypoint fixture-local paths for repository discovery.
+    # Give edit_code fixture-local paths for repository discovery.
     scripts_dir = tmp_path / "scripts"
     scripts_dir.mkdir()
     for source in (REPO_ROOT / "scripts").glob("*.py"):
-        if source.name == "git_pre_commit_lint.py":
-            shutil.copyfile(source, scripts_dir / source.name)
-        else:
-            (scripts_dir / source.name).symlink_to(source)
-    hooks_dir = tmp_path / ".githooks"
-    hooks_dir.mkdir()
-    shutil.copy2(REPO_ROOT / ".githooks" / "pre-commit", hooks_dir / "pre-commit")
-    assert _run_git(tmp_path, "config", "core.hooksPath", str(hooks_dir)).returncode == 0
+        (scripts_dir / source.name).symlink_to(source)
     if (REPO_ROOT / ".venv").is_dir():
         (tmp_path / ".venv").symlink_to(REPO_ROOT / ".venv", target_is_directory=True)
 
@@ -74,12 +66,7 @@ def test_live_inconsistent_multi_file_edit_edit_code_evidence_and_git_hook_fallb
     assert we.load_changed_paths(tmp_path) == ["src/alpha.py", "src/beta.py"]
     assert not (we.workflow_state_dir(tmp_path) / "freshness.json").exists()
 
-    # 2. Direct commit without evidence on broken file -> pre-commit fallback runs real ruff and rejects.
-    assert _run_git(tmp_path, "add", "src/alpha.py", "src/beta.py").returncode == 0
-    monkeypatch.setattr(git_pre_commit_lint, "REPO_ROOT", tmp_path)
-    assert git_pre_commit_lint.run_pre_commit_lint() != 0
-
-    # 3. Restore consistency and run real edit_code._run_validate twice -> second run reuses evidence.
+    # 2. Restore consistency and run real edit_code._run_validate twice -> second run reuses evidence.
     alpha.write_text(
         '"""Alpha."""\n\nfrom __future__ import annotations\n\n\ndef run(value: int) -> int:\n    """Return value."""\n    return value\n',
         encoding="utf-8",
@@ -128,21 +115,7 @@ def test_live_inconsistent_multi_file_edit_edit_code_evidence_and_git_hook_fallb
     assert rc2 == 0
     assert invoked == []
 
-    # 4. Pre-commit with exact matching evidence from edit_code skips duplicate ruff.
-    capsys.readouterr()
-    assert git_pre_commit_lint.run_pre_commit_lint() == 0
-    assert "skipping duplicate lint" in capsys.readouterr().out
-
-    # 5. Mutate staged file with a lint error -> mismatched evidence triggers real ruff fallback failure.
-    beta.write_text("import unused_mod\n", encoding="utf-8")
-    assert _run_git(tmp_path, "add", "src/beta.py").returncode == 0
-    assert git_pre_commit_lint.run_pre_commit_lint() != 0
-
-    # 6. Restore the file and commit through the normal sync path with no graph state.
-    beta.write_text(
-        '"""Beta."""\n\nfrom __future__ import annotations\n\n\ndef compute(x: int) -> int:\n    """Double x."""\n    return x * 2\n',
-        encoding="utf-8",
-    )
+    # 3. Commit through the normal sync path with no graph state.
     invoked.clear()
     assert edit_code._run_sync(
         ["src/alpha.py", "src/beta.py", "tests/test_alpha.py"],

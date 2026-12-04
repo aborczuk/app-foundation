@@ -28,7 +28,7 @@ def test_direct_pyright_is_denied() -> None:
     decision = json.loads(stdout)["hookSpecificOutput"]
     assert decision["permissionDecision"] == "deny"
     assert "Direct pyright calls are denied" in decision["permissionDecisionReason"]
-    assert "edit_validate" in decision["permissionDecisionReason"]
+    assert "scripts/edit_code.py validate" in decision["permissionDecisionReason"]
 
 
 def test_uv_run_pyright_is_denied() -> None:

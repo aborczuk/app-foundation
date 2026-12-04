@@ -21,7 +21,6 @@ if str(SCRIPT_DIR.parent) not in sys.path:
 GUARD_SCRIPTS = (
     "hook_enforce_code_reads.py",
     "hook_enforce_pyright_guard.py",
-    "hook_enforce_ruff_guard.py",
     "hook_enforce_git_diff_guard.py",
 )
 COMMAND_ONLY_GUARD_SCRIPTS = {"hook_enforce_code_reads.py"}

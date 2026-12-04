@@ -33,11 +33,6 @@
           },
           {
             "type": "command",
-            "command": "python3 scripts/hook_enforce_ruff_guard.py",
-            "statusMessage": "Enforcing guarded ruff execution..."
-          },
-          {
-            "type": "command",
             "command": "python3 scripts/hook_enforce_pyright_guard.py",
             "statusMessage": "Enforcing guarded pyright execution..."
           },

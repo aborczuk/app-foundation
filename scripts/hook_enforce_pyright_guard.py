@@ -61,8 +61,9 @@ def main() -> int:
         return 0
 
     _emit_deny(
-        "Direct pyright calls are denied. Use `edit_validate --paths <paths> --tests <pytest selectors>` "
-        "(or `edit_sync` for full validation+refresh+sync) so type checks run in deterministic sequence."
+        "Direct pyright calls are denied. Use `uv run --no-sync python scripts/edit_code.py validate "
+        "--paths <paths> --tests <pytest selectors>` or `scripts/edit_code.py sync` so type checks run "
+        "in the edit validation workflow."
     )
     return 0
 
