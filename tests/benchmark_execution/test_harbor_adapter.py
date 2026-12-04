@@ -76,7 +76,7 @@ def test_foundation_passes_native_codex_settings_and_portable_hooks(tmp_path: Pa
     assert "dangerously_bypass_hook_trust" not in base["kwargs"]
     config = full["kwargs"]["config"]
     assert full["kwargs"]["dangerously_bypass_hook_trust"] is True
-    assert config["model_auto_compact_token_limit"] == 120_000
+    assert config["model_auto_compact_token_limit"] == 244_000
     assert config["tool_output_token_limit"] == 4000
     assert "CRITICAL EXECUTION STATE" in config["compact_prompt"]
     assert config["features"] == {"hooks": True}

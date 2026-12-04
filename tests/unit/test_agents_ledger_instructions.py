@@ -71,51 +71,34 @@ def test_agents_ledger_instructions_match_ledger_clis() -> None:
 
 
 def test_agents_reading_instructions_prioritize_headings_and_help() -> None:
-    """Keep the markdown and script-reading workflow explicit in AGENTS.md."""
+    """Keep the Markdown helper and direct script help workflow explicit in AGENTS.md."""
     agents_text = Path(__file__).resolve().parents[2].joinpath("AGENTS.md").read_text(
         encoding="utf-8"
     )
 
-    assert "read_markdown_headings" in agents_text
-    assert "read_markdown_section" in agents_text
-    assert "exact heading title" in agents_text
-    assert "--help" in agents_text
+    assert "scripts/read_markdown.py --headings <file>" in agents_text
+    assert 'scripts/read_markdown.py <file> "<exact heading>"' in agents_text
+    assert "Run `uv run python scripts/pipeline_ledger.py --help`" in agents_text
 
 
-def test_agents_testing_fidelity_rules_require_live_backend_coverage() -> None:
-    """Keep AGENTS.md explicit that critical integration paths need live-backend checks."""
+def test_agents_testing_guidance_is_scoped_to_target_repository() -> None:
+    """Keep the task repository's configured checks as the acceptance boundary."""
     agents_text = Path(__file__).resolve().parents[2].joinpath("AGENTS.md").read_text(
         encoding="utf-8"
     )
 
-    assert "Integration tests must not rely only on fake/mocked backends" in agents_text
-    assert "every mocked contract test must have at least one live-backend verification test" in agents_text
-    assert "Do not label tests as integration if they only stub external/runtime dependencies" in agents_text
+    assert "Run focused acceptance tests and checks configured by the task repository." in agents_text
+    assert "Do not apply Foundation-only Pyright, Ruff, or docstring policies" in agents_text
 
 
-def test_agents_edit_instructions_require_batch_validation_loop() -> None:
-    """Keep the edit workflow explicit about tests, LSP, and Ruff validation."""
+def test_agents_edit_instructions_require_verification_and_small_changes() -> None:
+    """Keep the concise goal-driven edit and validation workflow explicit."""
     agents_text = Path(__file__).resolve().parents[2].joinpath("AGENTS.md").read_text(
         encoding="utf-8"
     )
 
-    assert "Any code edit that changes behavior" in agents_text
-    assert "documentation explaining the function or work" in agents_text
-    assert "After each edit batch, run a validation loop" in agents_text
-    assert "targeted tests for the touched behavior" in agents_text
-    assert "codebase-lsp diagnostics" in agents_text
-    assert "uv run ruff check" in agents_text
-    assert "Do not advance past an edit batch" in agents_text
-    assert "Guard I/O pattern for all new wrappers and validators" in agents_text
-    assert "print a compact summary first, then a bounded failure excerpt" in agents_text
-    assert "never dump full success output by default" in agents_text
-    assert "prefer one-item-at-a-time or shortlist stepping" in agents_text
-    assert "carry forward a compact decision summary" in agents_text
-    assert "Commit once per completed edit unit" in agents_text
-    assert "small, well-described commits are the basic unit of maintainable code" in agents_text
-    assert "one coherent edit unit" in agents_text
-    assert "Edit-done checklist" in agents_text
-    assert "targeted tests for the touched behavior" in agents_text
-    assert "scripts/pyright_guard.py" in agents_text
-    assert "scripts/ruff_guard.py" in agents_text
-    assert "commit the coherent edit unit" in agents_text
+    assert "Minimum code that solves the problem. Nothing speculative." in agents_text
+    assert "Define success criteria. Loop until verified." in agents_text
+    assert "Write a test that reproduces it, then make it pass" in agents_text
+    assert "targeted tests" in agents_text
+    assert "commit the coherent edit unit and push when syncing the branch" in agents_text

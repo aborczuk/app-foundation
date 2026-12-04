@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import json
 import subprocess
 from pathlib import Path
 
@@ -95,15 +96,16 @@ def test_settings_route_edit_hooks_through_unified_script() -> None:
     assert '"command": "python3 scripts/hook_posttool_edit_validation.py"' in settings
 
 
-def test_repo_local_codex_hooks_register_guard_entrypoints() -> None:
-    """Repo-local Codex hooks should own session, pre-tool, and post-tool registration."""
-    hooks = Path(".codex/hooks.json").read_text(encoding="utf-8")
+def test_repo_local_codex_hooks_register_pretool_guard_entrypoints() -> None:
+    """The active Codex hooks route shell, edit, and read calls to the shared guard."""
+    manifest = json.loads(Path(".codex/hooks.json").read_text(encoding="utf-8"))
+    hooks = manifest["hooks"]
 
-    assert '"SessionStart"' in hooks
-    assert '"matcher": "startup|resume"' in hooks
-    assert '"PreToolUse"' in hooks
-    assert '"matcher": "Bash"' in hooks
-    assert '"command": "python3 /Users/andreborczuk/app-foundation/scripts/hook_pretool_dispatch.py"' in hooks
-    assert '"PostToolUse"' in hooks
-    assert '"matcher": "Edit|Write|MultiEdit|apply_patch"' in hooks
-    assert '"command": "python3 /Users/andreborczuk/app-foundation/scripts/hook_posttool_edit_validation.py"' in hooks
+    assert set(hooks) == {"PreToolUse"}
+    entries = {entry["matcher"]: entry for entry in hooks["PreToolUse"]}
+    assert set(entries) == {"Bash", "Edit|Write|MultiEdit|apply_patch"}
+    assert all(
+        hook["command"].endswith("/scripts/hook_pretool_dispatch.py")
+        for entry in entries.values()
+        for hook in entry["hooks"]
+    )
