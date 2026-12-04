@@ -7,6 +7,7 @@ import re
 import shlex
 import subprocess
 import sys
+import time
 from collections.abc import Callable
 from pathlib import Path
 from tempfile import TemporaryDirectory, TemporaryFile
@@ -154,12 +155,15 @@ async def _codegraph(server: dict[str, Any], target: Path) -> None:
 
 def _check(name: str, run: Callable[[], None]) -> None:
     """Emit one small status record without printing the underlying tool transcript."""
+    started = time.monotonic()
     try:
         run()
     except Exception as error:
-        print(json.dumps({"check": name, "status": "failed", "detail": str(error)[:400]}), flush=True)
+        outcome: dict[str, object] = {"check": name, "status": "failed", "detail": str(error)[:400]}
     else:
-        print(json.dumps({"check": name, "status": "passed"}), flush=True)
+        outcome = {"check": name, "status": "passed"}
+    outcome["elapsed_seconds"] = round(time.monotonic() - started, 3)
+    print(json.dumps(outcome), flush=True)
 
 
 def main() -> None:
